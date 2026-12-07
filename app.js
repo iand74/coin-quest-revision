@@ -1,4 +1,5 @@
 (function () {
+  const VERSION = '2026-12-07.2'; // must match version.json
   const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15;
   const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
   let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0 };
@@ -40,12 +41,30 @@
   };
   const show = (html, world, home = true) => { token++; document.body.dataset.world = world || ''; $('#home').hidden = !home; app.innerHTML = html; scrollTo(0, 0); };
 
+  /* updates: check on every open and every return to the app. Never interrupts a round. */
+  let playing = false, newer = '';
+  const update = () => {
+    if (!newer || playing) return;
+    try { // one try per new version every 5 minutes, so it can never get stuck reloading
+      const [v, t] = (sessionStorage.getItem('cq-try') || '').split('|');
+      if (v === newer && Date.now() - t < 3e5) return;
+      sessionStorage.setItem('cq-try', newer + '|' + Date.now());
+    } catch (e) { return; }
+    location.reload();
+  };
+  const check = async () => {
+    try { const v = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).version; newer = v && v !== VERSION ? v : ''; update(); } catch (e) { }
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  addEventListener('pageshow', e => { if (e.persisted) check(); });
+
   /* screens */
   function home() {
+    playing = false; update();
     show(`<section class="hero"><div><h1>Coin Quest</h1><p>${S.streak > 1 ? `${S.streak} days in a row! ` : ''}Pick a subject. Right answers earn coins.</p></div><div class="hop">${buddy(S.wear)}</div></section>
       ${Object.entries(BANK).map(([k, s]) => `<button class="door" data-sub="${k}" style="--c:${ICON[k][1]}"><span class="ico">${ICON[k][0]}</span><span><b>${s.name}</b><small>${esc(s.board)} · ${mastery(pool(k))}% mastered</small><span class="meter"><i style="width:${mastery(pool(k))}%"></i></span></span></button>`).join('')}
       <button class="big-btn" id="shop">Dress up your coin buddy</button>
-      <p class="foot">${ALL.length} questions written to match the exam topics. Not official AQA or OCR questions. Bonus photos load from Wikipedia when you are online. Your coins are saved on this phone only.</p>`, '', false);
+      <p class="foot">${ALL.length} practice questions written from the exam specifications and past mark schemes. Not official AQA or OCR questions. Bonus photos load from Wikipedia when you are online. Your coins are saved on this phone only. Version ${VERSION}.</p>`, '', false);
     app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => papers(b.dataset.sub));
     $('#shop').onclick = shop;
   }
@@ -54,20 +73,22 @@
     show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then a coin rush.</p>
       ${Object.keys(s.papers).map(p => `<button class="door" data-p="${p}" style="--c:var(--world)"><span class="ico" style="color:#fff;font-weight:900">${p.slice(-1)}</span><span><b>${p}</b><small>${esc([...new Set(pool(sub, p).map(q => q.topic))].join(', '))}</small></span></button>`).join('')}
       <button class="door" data-p="" style="--c:var(--gold)"><span class="ico">🎲</span><span><b>Mix it up</b><small>Questions from both exams</small></span></button>
-      <h2 style="margin-top:24px">Your topics</h2>
-      ${topics.map(t => { const m = mastery(pool(sub).filter(q => q.topic === t)); return `<p><span class="topic" style="margin:0"><span>${esc(t)}</span><span>${m}%</span></span><span class="meter" style="background:#fff"><i style="width:${m}%"></i></span></p>`; }).join('')}`, sub);
+      <h2 style="margin-top:24px">Practise one topic</h2>
+      ${topics.map(t => { const m = mastery(pool(sub).filter(q => q.topic === t)); return `<button class="pick" data-t="${esc(t)}"><span class="topic" style="margin:0"><span>${esc(t)}</span><span>${m}%</span></span><span class="meter" style="background:#fff"><i style="width:${m}%"></i></span></button>`; }).join('')}`, sub);
     app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => start(sub, b.dataset.p));
+    app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => start(sub, '', b.dataset.t));
   }
 
   /* quiz: wrong ones first, then new, then the least practised */
-  function start(sub, paper) {
+  function start(sub, paper, topic) {
+    playing = true;
     const rank = q => S.seen[q.id] === 0 ? 0 : S.seen[q.id] === undefined ? 1 : 1 + S.seen[q.id];
-    const list = shuffle(pool(sub, paper)).sort((a, b) => rank(a) - rank(b)), redo = list.filter(q => rank(q) === 0).slice(0, 4);
-    const R = { sub, paper, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, ROUND - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
+    const list = shuffle(pool(sub, paper).filter(q => !topic || q.topic === topic)).sort((a, b) => rank(a) - rank(b)), redo = list.filter(q => rank(q) === 0).slice(0, 4);
+    const R = { sub, paper, topic, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, ROUND - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
     ask(R);
   }
   function ask(R) {
-    const second = R.i >= ROUND, q = second ? R.retry[R.i - ROUND] : R.list[R.i];
+    const ROUND = R.list.length, second = R.i >= ROUND, q = second ? R.retry[R.i - ROUND] : R.list[R.i];
     if (!q) return rush(R);
     const opts = shuffle(q.opts);
     show(`<div class="steps" role="img" aria-label="Question ${Math.min(R.i + 1, ROUND)} of ${ROUND}">${R.list.map((_, i) => `<i class="${R.marks[i] || (i === R.i ? 'now' : '')}"></i>`).join('')}</div>
@@ -145,14 +166,15 @@
     const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toDateString(); };
     if (S.day !== d(0)) { S.streak = S.day === d(1) ? S.streak + 1 : 1; S.day = d(0); save(); }
     const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price)[0];
-    show(`<div class="mid-buddy hop">${buddy(S.wear, R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${R.right === ROUND ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
-      <div class="score"><div><b>${R.right}/${ROUND}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
+    show(`<div class="mid-buddy hop">${buddy(S.wear, R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
+      <div class="score"><div><b>${R.right}/${R.list.length}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
       <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${next.price - S.coins} more coins for the ${esc(next.name.toLowerCase())}.`) : 'You own every reward!'}</p>
       <button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button>`, R.sub);
-    $('#again').onclick = () => start(R.sub, R.paper); $('#shop').onclick = shop;
+    $('#again').onclick = () => start(R.sub, R.paper, R.topic); $('#shop').onclick = shop;
   }
 
   function shop(msg) {
+    playing = false;
     const names = { hat: 'Hats', face: 'Faces', hand: 'Things to hold', bg: 'Places' }, y = scrollY;
     show(`<div class="mid-buddy">${buddy(S.wear, 'wow')}</div><p class="say">${typeof msg === 'string' ? esc(msg) : 'Tap a reward to buy it or wear it.'}</p>
       ${Object.entries(names).map(([k, n]) => `<h2>${n}</h2><div class="grid">${ITEMS.filter(i => i.slot === k).map(i => { const o = S.own.includes(i.id), w = S.wear[k] === i.id; return `<button class="item ${w ? 'on' : !o && S.coins < i.price ? 'far' : ''}" data-id="${i.id}">${itemArt(i)}<span>${i.name}</span><span class="price">${w ? 'On' : o ? 'Owned' : `<span class="coin"></span>${i.price}`}</span></button>`; }).join('')}</div>`).join('')}`);
@@ -168,6 +190,6 @@
 
   $('#home').onclick = home;
   $('#sound').onclick = () => { S.mute = !S.mute; save(); paint(); beep([880]); };
-  paint(); home();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  paint(); home(); check();
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();

@@ -32,6 +32,7 @@
     curve: k => ({
       invu: () => svg(axes('Arousal', 'Performance') + hot('M50 140C110 140 115 35 172 35S235 140 294 140'), 'Performance rises with arousal then gradually falls'),
       cat: () => svg(axes('Somatic arousal', 'Performance') + hot('M50 140C100 135 130 45 205 32L212 128C240 138 265 140 294 141'), 'Performance rises with arousal then suddenly drops'),
+      drive: () => svg(axes('Arousal', 'Performance') + hot('M50 140 290 30'), 'Performance rises steadily with arousal'),
       hick: () => svg(axes('Number of choices', 'Reaction time') + hot('M50 135C90 80 170 45 294 35'), 'Reaction time rises as choices increase, then levels off')
     })[k](),
     bohr: () => svg(axes('Partial pressure of oxygen', '% saturation') + line('M48 143C95 140 100 35 175 30S260 26 296 26', 'stroke-dasharray="7 7"') + hot('M48 143C135 140 145 45 215 36S270 28 296 28') + t(98, 72, 'A') + t(182, 88, 'B') + line('M110 92h36m-8-6 8 6-8 6'), 'Oxygen dissociation curve moving right from A to B'),
