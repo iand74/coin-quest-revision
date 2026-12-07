@@ -1,8 +1,8 @@
 (function () {
-  const VERSION = '2026-12-07.2'; // must match version.json
-  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15;
+  const VERSION = '2026-12-07.3'; // must match version.json
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3;
   const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
-  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0 };
+  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] } };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -63,20 +63,39 @@
     playing = false; update();
     show(`<section class="hero"><div><h1>Coin Quest</h1><p>${S.streak > 1 ? `${S.streak} days in a row! ` : ''}Pick a subject. Right answers earn coins.</p></div><div class="hop">${buddy(S.wear)}</div></section>
       ${Object.entries(BANK).map(([k, s]) => `<button class="door" data-sub="${k}" style="--c:${ICON[k][1]}"><span class="ico">${ICON[k][0]}</span><span><b>${s.name}</b><small>${esc(s.board)} · ${mastery(pool(k))}% mastered</small><span class="meter"><i style="width:${mastery(pool(k))}%"></i></span></span></button>`).join('')}
+      <button class="door paper" id="real"><span class="ico">📝</span><span><b>Real exam papers</b><small>Earn ${PAY} coins for each one you open</small></span></button>
       <button class="big-btn" id="shop">Dress up your coin buddy</button>
       <p class="foot">${ALL.length} practice questions written from the exam specifications and past mark schemes. Not official AQA or OCR questions. Bonus photos load from Wikipedia when you are online. Your coins are saved on this phone only. Version ${VERSION}.</p>`, '', false);
     app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => papers(b.dataset.sub));
-    $('#shop').onclick = shop;
+    $('#shop').onclick = shop; $('#real').onclick = () => real();
   }
   function papers(sub) {
     const s = BANK[sub], topics = [...new Set(pool(sub).map(q => q.topic))];
     show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then a coin rush.</p>
       ${Object.keys(s.papers).map(p => `<button class="door" data-p="${p}" style="--c:var(--world)"><span class="ico" style="color:#fff;font-weight:900">${p.slice(-1)}</span><span><b>${p}</b><small>${esc([...new Set(pool(sub, p).map(q => q.topic))].join(', '))}</small></span></button>`).join('')}
       <button class="door" data-p="" style="--c:var(--gold)"><span class="ico">🎲</span><span><b>Mix it up</b><small>Questions from both exams</small></span></button>
+      <button class="door paper" id="real"><span class="ico">📝</span><span><b>Real exam papers</b><small>Earn ${PAY} coins for each one you open</small></span></button>
       <h2 style="margin-top:24px">Practise one topic</h2>
       ${topics.map(t => { const m = mastery(pool(sub).filter(q => q.topic === t)); return `<button class="pick" data-t="${esc(t)}"><span class="topic" style="margin:0"><span>${esc(t)}</span><span>${m}%</span></span><span class="meter" style="background:#fff"><i style="width:${m}%"></i></span></button>`; }).join('')}`, sub);
     app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => start(sub, b.dataset.p));
     app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => start(sub, '', b.dataset.t));
+    $('#real').onclick = () => real(sub);
+  }
+
+  /* official papers: coins once a day for each, up to PAYDAY a day */
+  function real(sub) {
+    const today = new Date().toDateString(), paid = () => S.read.day === today ? S.read.ids : [];
+    const link = (u, t, big) => `<a class="${big ? 'open' : 'ms'}" href="${u}" target="_blank" rel="noopener" ${big ? 'data-pay' : ''}>${t}${big ? '<span class="tag"></span>' : ''}</a>`;
+    show(`<h2>Real exam papers</h2><p>Try a paper, then check it with the mark scheme. You get ${PAY} coins for each paper you open, up to ${PAYDAY} a day.</p>
+      ${(sub ? [sub] : Object.keys(PAPERS)).map(k => { const P = PAPERS[k]; return `<section class="why real"><h3>${ICON[k][0]} ${BANK[k].name}</h3>${P.note ? `<p>${esc(P.note)}</p>` : ''}
+        ${P.list.map(p => `<div class="row">${link(p[2], `<span><b>${p[0]}</b><br>${p[1]}</span>`, true)}${link(p[3], `Mark scheme<span class="sr"> for ${p[0]}, ${p[1]}</span>`)}</div>`).join('')}
+        <div class="row">${link(P.all[1], `<b>${P.all[0]}</b>`, true)}</div></section>`; }).join('')}`, sub);
+    const tags = () => app.querySelectorAll('[data-pay]').forEach(a => { const got = paid().includes(a.href); a.querySelector('.tag').innerHTML = got ? '✓ Today' : paid().length >= PAYDAY ? '' : `<span class="coin"></span>+${PAY}`; });
+    tags();
+    app.querySelectorAll('[data-pay]').forEach(a => a.addEventListener('click', () => {
+      const ids = paid(); if (ids.includes(a.href) || ids.length >= PAYDAY) return;
+      S.read = { day: today, ids: ids.concat(a.href) }; earn(PAY, a); beep([784, 1047]); tags();
+    }));
   }
 
   /* quiz: wrong ones first, then new, then the least practised */
@@ -169,8 +188,8 @@
     show(`<div class="mid-buddy hop">${buddy(S.wear, R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
       <div class="score"><div><b>${R.right}/${R.list.length}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
       <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${next.price - S.coins} more coins for the ${esc(next.name.toLowerCase())}.`) : 'You own every reward!'}</p>
-      <button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button>`, R.sub);
-    $('#again').onclick = () => start(R.sub, R.paper, R.topic); $('#shop').onclick = shop;
+      <button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button><button class="big-btn plain" id="real">Try a real exam paper (+${PAY})</button>`, R.sub);
+    $('#real').onclick = () => { playing = false; real(R.sub); }; $('#again').onclick = () => start(R.sub, R.paper, R.topic); $('#shop').onclick = shop;
   }
 
   function shop(msg) {
@@ -190,6 +209,7 @@
 
   $('#home').onclick = home;
   $('#sound').onclick = () => { S.mute = !S.mute; save(); paint(); beep([880]); };
+  try { navigator.storage.persist().catch(() => { }); } catch (e) { } // ask the phone to keep the saved coins
   paint(); home(); check();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
 })();
