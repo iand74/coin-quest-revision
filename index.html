@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Coin Quest Revision</title>
+<meta name="description" content="Answer A-level revision questions, collect coins and dress up your coin buddy.">
+<meta name="theme-color" content="#f0483e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ben Revision">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="bar">
+  <button class="ib" id="home" aria-label="Home" hidden>←</button>
+  <button class="ib" id="sound" aria-label="Sound">🔊</button>
+  <div class="purse" id="purse"><span class="coin"></span><span id="coins" aria-label="Coins">0</span></div>
+</div></header>
+<main id="app" aria-live="polite"></main>
+<noscript>Please turn on JavaScript to play.</noscript>
+<script src="questions/sport.js"></script>
+<script src="questions/psychology.js"></script>
+<script src="questions/business.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

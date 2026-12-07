@@ -1,0 +1,173 @@
+(function () {
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15;
+  const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
+  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0 };
+  try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let token = 0; // changes with every screen, so old timers stop
+
+  const ALL = [];
+  for (const [sub, s] of Object.entries(BANK)) for (const [paper, qs] of Object.entries(s.papers))
+    for (const q of qs) ALL.push({ sub, paper, topic: q[0], q: q[1], right: q[2][0], opts: q[2], why: q[3], pic: q[4], wiki: q[5], id: [sub, paper, q[1], q[2][0]].join('|') });
+  const pool = (sub, paper) => ALL.filter(q => q.sub === sub && (!paper || q.paper === paper));
+  // seen[id]: 0 = got it wrong last time, 1 = right once, 2+ = mastered
+  const mastery = list => Math.round(100 * list.reduce((n, q) => n + Math.min(2, S.seen[q.id] || 0), 0) / (list.length * 2));
+
+  /* sound */
+  let ac;
+  const beep = (notes, type = 'triangle') => {
+    if (S.mute) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      notes.forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * .08; o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .16); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .17); });
+    } catch (e) { }
+  };
+
+  /* coins */
+  const paint = () => { $('#coins').textContent = S.coins; $('#sound').textContent = S.mute ? '🔇' : '🔊'; $('#sound').setAttribute('aria-label', S.mute ? 'Turn sound on' : 'Turn sound off'); };
+  const earn = (n, from) => {
+    S.coins += n; save(); paint();
+    const p = $('#purse'); p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump');
+    if (!from || calm || !from.animate) return;
+    const a = from.getBoundingClientRect(), b = p.getBoundingClientRect();
+    for (let i = 0; i < Math.min(8, n / 2); i++) {
+      const c = document.createElement('span'); c.className = 'coin fly'; c.style.left = a.left + a.width * Math.random() + 'px'; c.style.top = a.top + 10 + 'px'; document.body.append(c);
+      c.animate([{ transform: 'none' }, { transform: `translate(${Math.random() * 60 - 30}px,-50px) scale(1.4)` }, { transform: `translate(${b.left + 18 - parseFloat(c.style.left)}px,${b.top + 10 - parseFloat(c.style.top)}px)` }], { duration: 600 + i * 60, easing: 'ease-in-out' }).onfinish = () => c.remove();
+    }
+  };
+  const show = (html, world, home = true) => { token++; document.body.dataset.world = world || ''; $('#home').hidden = !home; app.innerHTML = html; scrollTo(0, 0); };
+
+  /* screens */
+  function home() {
+    show(`<section class="hero"><div><h1>Coin Quest</h1><p>${S.streak > 1 ? `${S.streak} days in a row! ` : ''}Pick a subject. Right answers earn coins.</p></div><div class="hop">${buddy(S.wear)}</div></section>
+      ${Object.entries(BANK).map(([k, s]) => `<button class="door" data-sub="${k}" style="--c:${ICON[k][1]}"><span class="ico">${ICON[k][0]}</span><span><b>${s.name}</b><small>${esc(s.board)} · ${mastery(pool(k))}% mastered</small><span class="meter"><i style="width:${mastery(pool(k))}%"></i></span></span></button>`).join('')}
+      <button class="big-btn" id="shop">Dress up your coin buddy</button>
+      <p class="foot">${ALL.length} questions written to match the exam topics. Not official AQA or OCR questions. Bonus photos load from Wikipedia when you are online. Your coins are saved on this phone only.</p>`, '', false);
+    app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => papers(b.dataset.sub));
+    $('#shop').onclick = shop;
+  }
+  function papers(sub) {
+    const s = BANK[sub], topics = [...new Set(pool(sub).map(q => q.topic))];
+    show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then a coin rush.</p>
+      ${Object.keys(s.papers).map(p => `<button class="door" data-p="${p}" style="--c:var(--world)"><span class="ico" style="color:#fff;font-weight:900">${p.slice(-1)}</span><span><b>${p}</b><small>${esc([...new Set(pool(sub, p).map(q => q.topic))].join(', '))}</small></span></button>`).join('')}
+      <button class="door" data-p="" style="--c:var(--gold)"><span class="ico">🎲</span><span><b>Mix it up</b><small>Questions from both exams</small></span></button>
+      <h2 style="margin-top:24px">Your topics</h2>
+      ${topics.map(t => { const m = mastery(pool(sub).filter(q => q.topic === t)); return `<p><span class="topic" style="margin:0"><span>${esc(t)}</span><span>${m}%</span></span><span class="meter" style="background:#fff"><i style="width:${m}%"></i></span></p>`; }).join('')}`, sub);
+    app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => start(sub, b.dataset.p));
+  }
+
+  /* quiz: wrong ones first, then new, then the least practised */
+  function start(sub, paper) {
+    const rank = q => S.seen[q.id] === 0 ? 0 : S.seen[q.id] === undefined ? 1 : 1 + S.seen[q.id];
+    const list = shuffle(pool(sub, paper)).sort((a, b) => rank(a) - rank(b)), redo = list.filter(q => rank(q) === 0).slice(0, 4);
+    const R = { sub, paper, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, ROUND - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
+    ask(R);
+  }
+  function ask(R) {
+    const second = R.i >= ROUND, q = second ? R.retry[R.i - ROUND] : R.list[R.i];
+    if (!q) return rush(R);
+    const opts = shuffle(q.opts);
+    show(`<div class="steps" role="img" aria-label="Question ${Math.min(R.i + 1, ROUND)} of ${ROUND}">${R.list.map((_, i) => `<i class="${R.marks[i] || (i === R.i ? 'now' : '')}"></i>`).join('')}</div>
+      <div class="topic"><span>${second ? 'Second chance' : esc(q.topic)}</span><span>${R.combo > 1 ? `🔥 ${R.combo} in a row` : esc(q.paper)}</span></div>
+      <div class="pic">${picture(q.pic)}</div><p class="q">${esc(q.q)}</p>
+      <div id="opts">${opts.map((o, i) => `<button class="ans" data-i="${i}">${esc(o)}</button>`).join('')}</div>
+      <button class="hint" id="hint" ${S.coins < HINT ? 'disabled' : ''}>Remove two wrong answers (${HINT} coins)</button><div id="why"></div>`, R.sub);
+    const bs = [...app.querySelectorAll('.ans')];
+    $('#hint').onclick = () => {
+      if (S.coins < HINT) return; S.coins -= HINT; save(); paint(); $('#hint').disabled = true;
+      shuffle(bs.filter(b => opts[b.dataset.i] !== q.right)).slice(0, 2).forEach(b => { b.disabled = true; b.classList.add('dim'); });
+    };
+    bs.forEach(b => b.onclick = () => {
+      const ok = opts[b.dataset.i] === q.right; let n = 0;
+      $('#hint').remove();
+      bs.forEach(x => { x.disabled = true; x.classList.add(opts[x.dataset.i] === q.right ? 'right' : x === b ? 'wrong' : 'dim'); });
+      if (ok) {
+        if (second) n = 5; else { R.combo++; R.right++; R.best = Math.max(R.best, R.combo); n = 10 + Math.min(10, (R.combo - 1) * 2); S.seen[q.id] = (S.seen[q.id] || 0) + 1; }
+        R.won += n; earn(n, b); beep([660, 880, 1175]);
+      } else { if (!second) { R.combo = 0; R.retry.push(q); } S.seen[q.id] = 0; beep([260, 200], 'sine'); }
+      if (!second) R.marks[R.i] = ok ? 'ok' : 'no';
+      save();
+      const last = R.i + 1 >= ROUND + (R.i + 1 >= ROUND ? R.retry.length : 0);
+      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : 'Not quite'}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${last ? 'Coin rush!' : 'Next question'}</button><div id="photo"></div>`;
+      $('#next').onclick = () => { R.i++; ask(R); };
+      $('#why').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
+      if (q.wiki) photo(q.wiki, $('#photo'));
+    });
+  }
+
+  /* freely licensed photo, live from Wikipedia. If it fails the game carries on without it. */
+  async function photo(title, box) {
+    try {
+      const u = 'https://en.wikipedia.org/w/api.php?action=query&prop=pageimages&piprop=thumbnail%7Cname&pilicense=free&pithumbsize=640&redirects=1&format=json&formatversion=2&origin=*&titles=' + encodeURIComponent(title);
+      const p = (await (await fetch(u)).json()).query.pages[0];
+      if (!p.thumbnail || !/^https:\/\/upload\.wikimedia\.org\//.test(p.thumbnail.source)) return;
+      const img = new Image(); img.alt = p.title;
+      img.onload = () => {
+        const f = document.createElement('figure'), c = document.createElement('figcaption'); f.className = 'photo';
+        const link = (text, page) => { const a = document.createElement('a'); a.textContent = text; a.target = '_blank'; a.rel = 'noopener'; a.href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(page); return a; };
+        c.append(link('Read about ' + p.title.toLowerCase(), p.title), ' · ', link('Photo credit and licence', 'File:' + p.pageimage)); f.append(img, c); box.append(f);
+      };
+      img.src = p.thumbnail.source;
+    } catch (e) { }
+  }
+
+  /* coin rush: more right answers = more time */
+  function rush(R) {
+    if (!R.right) return done(R, 0);
+    const secs = 4 + R.right; let got = 0;
+    show('', R.sub, false); const me = token, el = document.createElement('div'); el.className = 'rush'; app.append(el);
+    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>Coin rush!</h1><p>${R.right} right gives you ${secs} seconds.<br>Tap the falling coins. Gems are worth 5.</p><button class="big-btn" id="go">Go!</button></div>`;
+    $('#go').onclick = () => {
+      el.innerHTML = `<div class="hud"><span id="left">${secs}s</span><span id="got">0 coins</span></div>`;
+      const t0 = performance.now(); let next = 0, last = t0, ds = [];
+      const tick = now => {
+        if (me !== token) return;
+        const t = (now - t0) / 1000, dt = Math.min(.05, (now - last) / 1000); last = now;
+        if (t >= secs) { S.coins += got; R.won += got; save(); paint(); beep([523, 659, 784, 1047]); return done(R, got); }
+        $('#left').textContent = Math.ceil(secs - t) + 's';
+        if (t > next) {
+          next = t + .3; const gem = Math.random() < .12, b = document.createElement('button'); b.className = 'drop' + (gem ? ' gem' : ''); b.textContent = gem ? '5' : '1'; b.setAttribute('aria-label', gem ? 'Gem' : 'Coin');
+          b.style.left = 8 + Math.random() * (innerWidth - 80) + 'px'; b.style.top = '-70px'; const d = { b, y: 0, v: innerHeight * (.35 + Math.random() * .25) };
+          const hit = e => { e.preventDefault(); if (!b.isConnected) return; got += gem ? 5 : 1; $('#got').textContent = got + ' coins'; beep(gem ? [988, 1319] : [1047]); b.remove(); };
+          b.onpointerdown = hit; b.onclick = hit; el.append(b); ds.push(d);
+        }
+        ds = ds.filter(d => { d.y += d.v * dt; d.b.style.transform = `translateY(${d.y}px)`; if (d.y > innerHeight + 80) d.b.remove(); return d.b.isConnected; });
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+  }
+
+  function done(R, got) {
+    const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toDateString(); };
+    if (S.day !== d(0)) { S.streak = S.day === d(1) ? S.streak + 1 : 1; S.day = d(0); save(); }
+    const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price)[0];
+    show(`<div class="mid-buddy hop">${buddy(S.wear, R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${R.right === ROUND ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
+      <div class="score"><div><b>${R.right}/${ROUND}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
+      <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${next.price - S.coins} more coins for the ${esc(next.name.toLowerCase())}.`) : 'You own every reward!'}</p>
+      <button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button>`, R.sub);
+    $('#again').onclick = () => start(R.sub, R.paper); $('#shop').onclick = shop;
+  }
+
+  function shop(msg) {
+    const names = { hat: 'Hats', face: 'Faces', hand: 'Things to hold', bg: 'Places' }, y = scrollY;
+    show(`<div class="mid-buddy">${buddy(S.wear, 'wow')}</div><p class="say">${typeof msg === 'string' ? esc(msg) : 'Tap a reward to buy it or wear it.'}</p>
+      ${Object.entries(names).map(([k, n]) => `<h2>${n}</h2><div class="grid">${ITEMS.filter(i => i.slot === k).map(i => { const o = S.own.includes(i.id), w = S.wear[k] === i.id; return `<button class="item ${w ? 'on' : !o && S.coins < i.price ? 'far' : ''}" data-id="${i.id}">${itemArt(i)}<span>${i.name}</span><span class="price">${w ? 'On' : o ? 'Owned' : `<span class="coin"></span>${i.price}`}</span></button>`; }).join('')}</div>`).join('')}`);
+    if (typeof msg === 'string') scrollTo(0, y);
+    app.querySelectorAll('.item').forEach(b => b.onclick = () => {
+      const i = ITEMS.find(x => x.id === b.dataset.id); let m;
+      if (S.own.includes(i.id)) { const off = S.wear[i.slot] === i.id; S.wear[i.slot] = off ? '' : i.id; m = off ? `${i.name} off.` : `${i.name} on!`; }
+      else if (S.coins >= i.price) { S.coins -= i.price; S.own.push(i.id); S.wear[i.slot] = i.id; m = `${i.name} unlocked!`; beep([523, 659, 784, 1047]); }
+      else m = `${i.price - S.coins} more coins needed for the ${i.name.toLowerCase()}.`;
+      save(); paint(); shop(m);
+    });
+  }
+
+  $('#home').onclick = home;
+  $('#sound').onclick = () => { S.mute = !S.mute; save(); paint(); beep([880]); };
+  paint(); home();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+})();
