@@ -1,7 +1,7 @@
 (function () {
-  const VERSION = '2026-12-08.4'; // must match version.json
-  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 30, BEAT = 5, POINT = 5, PRIZE = 100, TOP = 25, LAND = 10;
-  const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
+  const VERSION = '2026-12-08.5'; // must match version.json
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 30, BEAT = 5, POINT = 5, PRIZE = 100, TOP = 25, ROWS = 20, LAND = 10;
+  const ICON = { sport: ['⚽', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
   let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {}, daily: { day: '', n: {}, paid: [] }, name: 'Ben', scores: {} };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
@@ -103,11 +103,12 @@
       ${Object.entries(BANK).map(([k, s]) => `<button class="door" data-sub="${k}" style="--c:${ICON[k][1]}"><span class="ico">${ICON[k][0]}</span><span><b>${s.name}</b><small>${esc(s.board)} · ${mastery(pool(k))}% mastered</small><span class="meter"><i style="width:${mastery(pool(k))}%"></i></span></span></button>`).join('')}
       ${todayCard()}
       <button class="door paper" id="real"><span class="ico">📝</span><span><b>Real exam papers</b><small>Earn ${PAY} coins for each one you open</small></span></button>
+      <button class="door" id="board" style="--c:var(--gold)"><span class="ico">🏆</span><span><b>Scoreboard</b><small>${scores('')[0] ? `Top score: ${esc(scores('')[0].name)} with ${scores('')[0].n}` : `Top ${ROWS} boss battle scores`}</small></span></button>
       <button class="big-btn" id="shop">Dress up your coin buddy</button>
       <p class="foot">${ALL.length} practice questions written from the exam specifications and past mark schemes. Not official AQA or OCR questions. Bonus photos load from Wikipedia when you are online. Your coins are saved on this phone only. Version ${VERSION}.</p>`, '', false);
     app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => challenges()[b.dataset.go].go());
     app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => papers(b.dataset.sub));
-    $('#shop').onclick = shop; $('#real').onclick = () => real();
+    $('#shop').onclick = shop; $('#real').onclick = () => real(); $('#board').onclick = () => board();
   }
   function papers(sub) {
     const s = BANK[sub], topics = [...new Set(pool(sub).map(q => q.topic))];
@@ -184,14 +185,24 @@
   /* boss battle: one BOSS second clock, short questions, high score table kept on this phone.
      A wrong answer takes a point and a second of time, so random tapping does not work. */
   const quick = sub => pool(sub).filter(q => q.pic[0] === 'scene' && q.q.length + q.opts.join('').length < 165);
-  const table = (sub, mark) => { const l = S.scores[sub] || []; return `<section class="why real"><h3>🏆 ${BANK[sub].name} high scores</h3>${l.length ? `<ol class="high">${l.map((x, i) => `<li class="${x === mark ? 'me' : ''}"><span>${i + 1}</span><b>${esc(x.name)}</b><small>${esc(x.d)}</small><b>${x.n}</b></li>`).join('')}</ol>` : '<p style="margin:0">No scores yet. Be the first!</p>'}</section>`; };
+  // saved scores for one subject, or the best from every subject when sub is ''
+  const scores = sub => sub ? S.scores[sub] || [] : Object.keys(BANK).flatMap(k => (S.scores[k] || []).map(x => ({ ...x, k }))).sort((a, b) => b.n - a.n).slice(0, ROWS);
+  const table = (sub, mark, rows = ROWS) => { const l = scores(sub).slice(0, rows); return `<section class="why real"><h3>🏆 ${sub ? BANK[sub].name : 'All subjects'}: top ${rows}</h3>${l.length ? `<ol class="high">${l.map((x, i) => `<li class="${x === mark ? 'me' : ''}"><span>${['🥇', '🥈', '🥉'][i] || i + 1}</span><b>${x.k ? ICON[x.k][0] + ' ' : ''}${esc(x.name)}</b><small>${esc(x.d)}</small><b>${x.n}</b></li>`).join('')}</ol>` : '<p style="margin:0">No scores yet. Be the first!</p>'}</section>`; };
+  function board(sub = '') {
+    playing = false;
+    show(`<h2>Scoreboard</h2><p>Best boss battle scores on this phone.</p>
+      <div class="tabs">${['', ...Object.keys(BANK)].map(k => `<button data-k="${k}" aria-pressed="${k === sub}" aria-label="${k ? BANK[k].name : 'All subjects'}">${k ? ICON[k][0] : 'All'}</button>`).join('')}</div>${table(sub)}
+      ${(sub ? [sub] : Object.keys(BANK)).map(k => `<button class="big-btn" data-b="${k}">${ICON[k][0]} ${BANK[k].name} boss battle</button>`).join('')}`, sub);
+    app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => board(b.dataset.k)); app.querySelectorAll('[data-b]').forEach(b => b.onclick = () => boss(b.dataset.b));
+  }
   function boss(sub) {
     playing = true;
     show(`<div class="mid-buddy" style="width:130px">${buddy({ skin: 'silver' }, 'oops')}</div><h2 style="text-align:center">Boss battle</h2>
       <p>You have ${BOSS} seconds in total. Right answers score a point. Wrong ones lose a point and waste time.</p>
       <p>Each point is worth ${POINT} coins. Score ${BEAT} to beat the boss${S.boss[sub] === dayStr() ? ' (beaten today)' : ` for ${PRIZE} extra, once a day`}.</p>
       <label class="name">Playing as <input id="name" maxlength="10" autocomplete="off" value="${esc(S.name)}"></label>
-      <button class="big-btn" id="go" style="margin-bottom:20px">Start the clock</button>${table(sub)}`, sub);
+      <button class="big-btn" id="go" style="margin-bottom:20px">Start the clock</button>${table(sub, null, 5)}<button class="big-btn plain" id="board">See the top ${ROWS}</button>`, sub);
+    $('#board').onclick = () => board(sub);
     $('#go').onclick = () => { S.name = $('#name').value.trim() || 'Ben'; save(); fight(sub); };
   }
   function fight(sub) {
@@ -220,14 +231,14 @@
   }
   function fought(sub, n, right, miss) {
     const old = S.scores[sub] || [], best = old[0] ? old[0].n : 0, row = { n, name: S.name, d: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) };
-    if (n) S.scores[sub] = old.concat(row).sort((a, b) => b.n - a.n).slice(0, 10);
+    if (n) S.scores[sub] = old.concat(row).sort((a, b) => b.n - a.n).slice(0, ROWS);
     const place = (S.scores[sub] || []).indexOf(row) + 1, beat = n >= BEAT, prize = beat && S.boss[sub] !== dayStr() ? PRIZE : 0, top = n > best ? TOP : 0, won = n * POINT + prize + top;
     if (prize) S.boss[sub] = dayStr();
     show(`<h2 style="text-align:center">${top ? 'New high score!' : beat ? 'You beat the boss!' : place ? `Number ${place} on the table!` : 'Time’s up!'}</h2>
       <div class="score"><div><b>${n}</b>score</div><div><b>${right}</b>right</div><div><b>${won}</b>coins won</div></div>
       ${prize || top ? `<p style="text-align:center">${[top && `+${top} for the top score`, prize && `+${prize} for beating the boss`].filter(Boolean).join(', ')}</p>` : ''}
-      <button class="big-btn" id="again">Try again</button><button class="big-btn plain" id="back" style="margin-bottom:20px">Back to ${BANK[sub].name}</button>${table(sub, row)}
-      ${miss.length ? `<section class="why real"><h3>Learn these for next time</h3>${miss.map(q => `<p>${esc(q.q)}<br><b>${esc(q.right)}</b><br><small>${esc(q.why)}</small></p>`).join('')}</section>` : ''}`, sub);
+      <button class="big-btn" id="again">Try again</button><button class="big-btn plain" id="back" style="margin-bottom:20px">Back to ${BANK[sub].name}</button>
+      ${miss.length ? `<section class="why real"><h3>Learn these for next time</h3>${miss.map(q => `<p>${esc(q.q)}<br><b>${esc(q.right)}</b><br><small>${esc(q.why)}</small></p>`).join('')}</section>` : ''}${table(sub, row)}`, sub);
     if (won) earn(won); save(); beep(beat || top ? [523, 659, 784, 1047] : [440, 330]);
     if (beat) note('boss:' + sub);
     $('#again').onclick = () => boss(sub); $('#back').onclick = () => { playing = false; papers(sub); };
