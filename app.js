@@ -1,8 +1,8 @@
 (function () {
-  const VERSION = '2026-12-07.3'; // must match version.json
-  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3;
+  const VERSION = '2026-12-08.1'; // must match version.json
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 10, PRIZE = 100;
   const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
-  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] } };
+  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {} };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,6 +17,10 @@
   // seen[id]: 0 = got it wrong last time, 1 = right once, 2+ = mastered
   const mastery = list => Math.round(100 * list.reduce((n, q) => n + Math.min(2, S.seen[q.id] || 0), 0) / (list.length * 2));
 
+  const num = n => n.toLocaleString('en-GB');
+  // what still has to be mastered before a reward can be bought, or ''
+  const locked = i => Object.entries(i.need || {}).filter(([k, n]) => mastery(k === 'all' ? ALL : pool(k)) < n).map(([k, n]) => `Master ${n}% of ${k === 'all' ? 'all subjects' : BANK[k].name.toLowerCase()}`)[0] || '';
+
   /* sound */
   let ac;
   const beep = (notes, type = 'triangle') => {
@@ -28,7 +32,7 @@
   };
 
   /* coins */
-  const paint = () => { $('#coins').textContent = S.coins; $('#sound').textContent = S.mute ? '🔇' : '🔊'; $('#sound').setAttribute('aria-label', S.mute ? 'Turn sound on' : 'Turn sound off'); };
+  const paint = () => { $('#coins').textContent = num(S.coins); $('#sound').textContent = S.mute ? '🔇' : '🔊'; $('#sound').setAttribute('aria-label', S.mute ? 'Turn sound on' : 'Turn sound off'); };
   const earn = (n, from) => {
     S.coins += n; save(); paint();
     const p = $('#purse'); p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump');
@@ -71,15 +75,16 @@
   }
   function papers(sub) {
     const s = BANK[sub], topics = [...new Set(pool(sub).map(q => q.topic))];
-    show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then a coin rush.</p>
+    show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then a coin rush. New questions pay most. Ones you have mastered pay ${KNOWN} coins.</p>
       ${Object.keys(s.papers).map(p => `<button class="door" data-p="${p}" style="--c:var(--world)"><span class="ico" style="color:#fff;font-weight:900">${p.slice(-1)}</span><span><b>${p}</b><small>${esc([...new Set(pool(sub, p).map(q => q.topic))].join(', '))}</small></span></button>`).join('')}
       <button class="door" data-p="" style="--c:var(--gold)"><span class="ico">🎲</span><span><b>Mix it up</b><small>Questions from both exams</small></span></button>
+      <button class="door" id="boss" style="--c:#dbe5ea"><span class="ico">${buddy({ skin: 'silver' }, 'oops')}</span><span><b>Boss battle</b><small>${BOSS} questions against the clock. 3 lives, no hints, double coins.${S.boss[sub] === new Date().toDateString() ? ' Beaten today!' : ` Win ${PRIZE} extra.`}</small></span></button>
       <button class="door paper" id="real"><span class="ico">📝</span><span><b>Real exam papers</b><small>Earn ${PAY} coins for each one you open</small></span></button>
       <h2 style="margin-top:24px">Practise one topic</h2>
       ${topics.map(t => { const m = mastery(pool(sub).filter(q => q.topic === t)); return `<button class="pick" data-t="${esc(t)}"><span class="topic" style="margin:0"><span>${esc(t)}</span><span>${m}%</span></span><span class="meter" style="background:#fff"><i style="width:${m}%"></i></span></button>`; }).join('')}`, sub);
     app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => start(sub, b.dataset.p));
     app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => start(sub, '', b.dataset.t));
-    $('#real').onclick = () => real(sub);
+    $('#real').onclick = () => real(sub); $('#boss').onclick = () => start(sub, '', '', true);
   }
 
   /* official papers: coins once a day for each, up to PAYDAY a day */
@@ -99,43 +104,54 @@
   }
 
   /* quiz: wrong ones first, then new, then the least practised */
-  function start(sub, paper, topic) {
+  function start(sub, paper, topic, boss) {
     playing = true;
     const rank = q => S.seen[q.id] === 0 ? 0 : S.seen[q.id] === undefined ? 1 : 1 + S.seen[q.id];
     const list = shuffle(pool(sub, paper).filter(q => !topic || q.topic === topic)).sort((a, b) => rank(a) - rank(b)), redo = list.filter(q => rank(q) === 0).slice(0, 4);
-    const R = { sub, paper, topic, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, ROUND - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
+    const R = { sub, paper, topic, boss, lives: 3, fresh: 0, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, (boss ? BOSS : ROUND) - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
     ask(R);
   }
   function ask(R) {
     const ROUND = R.list.length, second = R.i >= ROUND, q = second ? R.retry[R.i - ROUND] : R.list[R.i];
+    if (R.boss && !R.lives) return done(R, 0);
     if (!q) return rush(R);
+    const secs = q.pic[0] === 'table' ? 45 : 30;
     const opts = shuffle(q.opts);
     show(`<div class="steps" role="img" aria-label="Question ${Math.min(R.i + 1, ROUND)} of ${ROUND}">${R.list.map((_, i) => `<i class="${R.marks[i] || (i === R.i ? 'now' : '')}"></i>`).join('')}</div>
-      <div class="topic"><span>${second ? 'Second chance' : esc(q.topic)}</span><span>${R.combo > 1 ? `🔥 ${R.combo} in a row` : esc(q.paper)}</span></div>
-      <div class="pic">${picture(q.pic)}</div><p class="q">${esc(q.q)}</p>
+      <div class="topic"><span>${second ? 'Second chance' : esc(q.topic)}</span><span>${R.boss ? `<span role="img" aria-label="${R.lives} lives left">${'❤️'.repeat(R.lives)}${'🖤'.repeat(3 - R.lives)}</span>` : R.combo > 1 ? `🔥 ${R.combo} in a row` : esc(q.paper)}</span></div>
+      ${R.boss ? `<div class="clock"><i id="clock"></i></div>` : ''}<div class="pic">${picture(q.pic)}</div><p class="q">${esc(q.q)}</p>
       <div id="opts">${opts.map((o, i) => `<button class="ans" data-i="${i}">${esc(o)}</button>`).join('')}</div>
-      <button class="hint" id="hint" ${S.coins < HINT ? 'disabled' : ''}>Remove two wrong answers (${HINT} coins)</button><div id="why"></div>`, R.sub);
+      <button class="hint" id="hint" ${R.boss ? 'hidden' : ''} ${S.coins < HINT ? 'disabled' : ''}>Remove two wrong answers (${HINT} coins)</button><div id="why"></div>`, R.sub);
     const bs = [...app.querySelectorAll('.ans')];
     $('#hint').onclick = () => {
       if (S.coins < HINT) return; S.coins -= HINT; save(); paint(); $('#hint').disabled = true;
       shuffle(bs.filter(b => opts[b.dataset.i] !== q.right)).slice(0, 2).forEach(b => { b.disabled = true; b.classList.add('dim'); });
     };
-    bs.forEach(b => b.onclick = () => {
-      const ok = opts[b.dataset.i] === q.right; let n = 0;
-      $('#hint').remove();
+    const me = token; let timer;
+    const answer = b => { // b is null when time runs out
+      const ok = !!b && opts[b.dataset.i] === q.right, known = S.seen[q.id] >= 2; let n = 0;
+      clearInterval(timer); $('#hint').remove();
       bs.forEach(x => { x.disabled = true; x.classList.add(opts[x.dataset.i] === q.right ? 'right' : x === b ? 'wrong' : 'dim'); });
       if (ok) {
-        if (second) n = 5; else { R.combo++; R.right++; R.best = Math.max(R.best, R.combo); n = 10 + Math.min(10, (R.combo - 1) * 2); S.seen[q.id] = (S.seen[q.id] || 0) + 1; }
+        if (second) n = 5; else { R.combo++; R.right++; R.best = Math.max(R.best, R.combo); if (!known) R.fresh++; n = (known ? KNOWN : 10 + Math.min(10, (R.combo - 1) * 2)) * (R.boss ? 2 : 1); S.seen[q.id] = (S.seen[q.id] || 0) + 1; }
         R.won += n; earn(n, b); beep([660, 880, 1175]);
-      } else { if (!second) { R.combo = 0; R.retry.push(q); } S.seen[q.id] = 0; beep([260, 200], 'sine'); }
+      } else { if (R.boss) { R.lives--; R.combo = 0; R.missed = (R.missed || 0) + 1; } else if (!second) { R.combo = 0; R.retry.push(q); } S.seen[q.id] = 0; beep([260, 200], 'sine'); }
       if (!second) R.marks[R.i] = ok ? 'ok' : 'no';
       save();
-      const last = R.i + 1 >= ROUND + (R.i + 1 >= ROUND ? R.retry.length : 0);
-      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : 'Not quite'}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${last ? 'Coin rush!' : 'Next question'}</button><div id="photo"></div>`;
+      const last = R.i + 1 >= ROUND + (R.i + 1 >= ROUND ? R.retry.length : 0), out = R.boss && !R.lives;
+      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : (b ? 'Not quite' : 'Out of time') + (R.boss ? `. ${R.lives ? `${R.lives} ${R.lives === 1 ? 'life' : 'lives'} left` : 'No lives left'}` : '')}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${out ? 'See your score' : last ? 'Coin rush!' : 'Next question'}</button><div id="photo"></div>`;
       $('#next').onclick = () => { R.i++; ask(R); };
       $('#why').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
       if (q.wiki) photo(q.wiki, $('#photo'));
-    });
+    };
+    bs.forEach(b => b.onclick = () => answer(b));
+    if (R.boss) {
+      const end = Date.now() + secs * 1000;
+      timer = setInterval(() => {
+        if (me !== token) return clearInterval(timer);
+        const left = end - Date.now(); $('#clock').style.width = Math.max(0, left / secs / 10) + '%'; if (left <= 0) answer(null);
+      }, 100);
+    }
   }
 
   /* freely licensed photo, live from Wikipedia. If it fails the game carries on without it. */
@@ -156,10 +172,12 @@
 
   /* coin rush: more right answers = more time */
   function rush(R) {
+    const today = new Date().toDateString();
+    if (R.boss && S.boss[R.sub] !== today) { S.boss[R.sub] = today; R.prize = PRIZE; R.won += PRIZE; earn(PRIZE); }
     if (!R.right) return done(R, 0);
-    const secs = 4 + R.right; let got = 0;
+    const secs = 3 + R.fresh; let got = 0;
     show('', R.sub, false); const me = token, el = document.createElement('div'); el.className = 'rush'; app.append(el);
-    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>Coin rush!</h1><p>${R.right} right gives you ${secs} seconds.<br>Tap the falling coins. Gems are worth 5.</p><button class="big-btn" id="go">Go!</button></div>`;
+    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>${R.boss ? 'Boss beaten!' : 'Coin rush!'}</h1><p>${R.prize ? `+${R.prize} coins for winning.<br>` : ''}You have ${secs} seconds. New questions give you more time.<br>Tap the falling coins. Gems are worth 5.</p><button class="big-btn" id="go">Go!</button></div>`;
     $('#go').onclick = () => {
       el.innerHTML = `<div class="hud"><span id="left">${secs}s</span><span id="got">0 coins</span></div>`;
       const t0 = performance.now(); let next = 0, last = t0, ds = [];
@@ -184,25 +202,26 @@
   function done(R, got) {
     const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toDateString(); };
     if (S.day !== d(0)) { S.streak = S.day === d(1) ? S.streak + 1 : 1; S.day = d(0); save(); }
-    const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price)[0];
-    show(`<div class="mid-buddy hop">${buddy(S.wear, R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
+    const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price).find(i => !locked(i)), lost = R.boss && !R.lives;
+    show(`<div class="mid-buddy hop">${buddy(S.wear, lost ? 'oops' : R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${lost ? 'The boss won this time!' : R.boss ? 'You beat the boss!' : R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
       <div class="score"><div><b>${R.right}/${R.list.length}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
-      <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${next.price - S.coins} more coins for the ${esc(next.name.toLowerCase())}.`) : 'You own every reward!'}</p>
+      <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${num(next.price - S.coins)} more coins for the ${esc(next.name.toLowerCase())}.`) : ITEMS.every(i => S.own.includes(i.id)) ? 'You own every reward!' : 'Master more questions to unlock the last rewards.'}</p>
       <button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button><button class="big-btn plain" id="real">Try a real exam paper (+${PAY})</button>`, R.sub);
-    $('#real').onclick = () => { playing = false; real(R.sub); }; $('#again').onclick = () => start(R.sub, R.paper, R.topic); $('#shop').onclick = shop;
+    $('#real').onclick = () => { playing = false; real(R.sub); }; $('#again').onclick = () => start(R.sub, R.paper, R.topic, R.boss); $('#shop').onclick = shop;
   }
 
   function shop(msg) {
     playing = false;
-    const names = { hat: 'Hats', face: 'Faces', hand: 'Things to hold', bg: 'Places' }, y = scrollY;
-    show(`<div class="mid-buddy">${buddy(S.wear, 'wow')}</div><p class="say">${typeof msg === 'string' ? esc(msg) : 'Tap a reward to buy it or wear it.'}</p>
-      ${Object.entries(names).map(([k, n]) => `<h2>${n}</h2><div class="grid">${ITEMS.filter(i => i.slot === k).map(i => { const o = S.own.includes(i.id), w = S.wear[k] === i.id; return `<button class="item ${w ? 'on' : !o && S.coins < i.price ? 'far' : ''}" data-id="${i.id}">${itemArt(i)}<span>${i.name}</span><span class="price">${w ? 'On' : o ? 'Owned' : `<span class="coin"></span>${i.price}`}</span></button>`; }).join('')}</div>`).join('')}`);
+    const names = { hat: 'Hats', face: 'Faces', hand: 'Things to hold', feet: 'Shoes', back: 'Capes and wings', pet: 'Pets', skin: 'Special coins', bg: 'Places' }, y = scrollY;
+    show(`<div class="mirror"><div>${buddy(S.wear, 'wow')}</div><p class="say">${typeof msg === 'string' ? esc(msg) : 'Tap a reward to buy it or wear it.'}<small>${S.own.length} of ${ITEMS.length} collected</small></p></div>
+      ${Object.entries(names).map(([k, n]) => `<h2>${n}</h2><div class="grid">${ITEMS.filter(i => i.slot === k).map(i => { const o = S.own.includes(i.id), w = S.wear[k] === i.id, l = !o && locked(i); return `<button class="item ${w ? 'on' : !o && (l || S.coins < i.price) ? 'far' : ''}" data-id="${i.id}">${itemArt(i)}<span>${i.name}</span>${l ? `<small>🔒 ${l}</small>` : ''}<span class="price">${w ? 'On' : o ? 'Owned' : `<span class="coin"></span>${num(i.price)}`}</span></button>`; }).join('')}</div>`).join('')}`);
     if (typeof msg === 'string') scrollTo(0, y);
     app.querySelectorAll('.item').forEach(b => b.onclick = () => {
       const i = ITEMS.find(x => x.id === b.dataset.id); let m;
       if (S.own.includes(i.id)) { const off = S.wear[i.slot] === i.id; S.wear[i.slot] = off ? '' : i.id; m = off ? `${i.name} off.` : `${i.name} on!`; }
+      else if (locked(i)) m = `${locked(i)} to unlock the ${i.name.toLowerCase()}.`;
       else if (S.coins >= i.price) { S.coins -= i.price; S.own.push(i.id); S.wear[i.slot] = i.id; m = `${i.name} unlocked!`; beep([523, 659, 784, 1047]); }
-      else m = `${i.price - S.coins} more coins needed for the ${i.name.toLowerCase()}.`;
+      else m = `${num(i.price - S.coins)} more coins needed for the ${i.name.toLowerCase()}.`;
       save(); paint(); shop(m);
     });
   }

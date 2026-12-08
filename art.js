@@ -84,23 +84,49 @@
     ['case', 'hand', 'Boss briefcase', 140, `<path d="M174 122v-8h20v8" fill="none" ${S}/><rect x="160" y="122" width="48" height="34" rx="6" fill="#9a5a2c" ${S}/><path d="M160 138h48" ${S}/>`],
     ['brain', 'hand', 'Brain balloon', 180, `<path d="M180 128C172 100 190 90 184 66" fill="none" ${S}/><path d="M184 66C160 68 152 46 164 36 162 18 184 12 190 22 206 16 218 34 210 44 214 60 198 68 184 66Z" fill="#ff9fc7" ${S}/><path d="M188 24v36M172 40q8 0 8 8M204 40q-8 0-8 8" fill="none" ${S}/>`],
     ['trophy', 'hand', 'Gold trophy', 350, `<path d="M166 92H204C204 122 196 126 185 126S166 122 166 92Z" fill="#fff1b8" ${S}/><path d="M166 98q-14 0-8 12 4 6 11 6M204 98q14 0 8 12-4 6-11 6M185 126v12M172 142h26" fill="none" ${S}/>`],
-    ['stadium', 'bg', 'Stadium', 200, '#58b368'], ['space', 'bg', 'Outer space', 300, '#243b7a'], ['disco', 'bg', 'Disco', 400, '#c2368f']
-  ].map(a => ({ id: a[0], slot: a[1], name: a[2], price: a[3], art: a[4] }));
+    ['stadium', 'bg', 'Stadium', 200, '#58b368'], ['space', 'bg', 'Outer space', 300, '#243b7a'], ['disco', 'bg', 'Disco', 400, '#c2368f'],
+    /* big rewards: id, slot, name, price, art, thumbnail crop, { subject or 'all': % mastered needed } */
+    ['phones', 'hat', 'DJ headphones', 650, `<path d="M40 96C36 18 164 18 160 96" fill="none" ${S} style="stroke-width:12"/><path d="M40 96C36 18 164 18 160 96" fill="none" stroke="#12a99a" stroke-width="5"/><rect x="26" y="78" width="24" height="42" rx="11" fill="#12a99a" ${S}/><rect x="150" y="78" width="24" height="42" rx="11" fill="#12a99a" ${S}/>`, '20 26 160 100'],
+    ['wizard', 'hat', 'Wizard hat', 900, `<path d="M66 52C80 30 84 2 116 -8 112 4 122 30 134 52Z" fill="#5b3fb5" ${S}/><ellipse cx="100" cy="54" rx="62" ry="11" fill="#7a5ad6" ${S}/><path d="M98 20l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1Z" fill="#ffc329"/>`, '30 -16 140 88'],
+    ['helmet', 'hat', 'Astronaut helmet', 1800, `<circle cx="100" cy="98" r="78" fill="#c9f1ff" fill-opacity=".35" ${S} style="stroke-width:7"/><path d="M50 62Q62 42 84 36" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/><path d="M100 20V4" ${S}/><circle cx="100" cy="0" r="7" fill="#f0483e" ${S}/>`, '14 -10 172 192'],
+    ['stars', 'face', 'Star glasses', 600, [78, 122].map(x => `<path d="M${x} 72l6 14 15 1-12 10 4 15-13-8-13 8 4-15-12-10 15-1Z" fill="#ff6fae" ${S}/>`).join(''), '50 64 100 56'],
+    ['ninja', 'face', 'Ninja mask', 1000, `<path d="M40 82Q100 66 160 82V108Q100 120 40 108Z" fill="#14213d"/><path d="M158 94l26-14-4 18 10 12Z" fill="#14213d"/><ellipse cx="80" cy="94" rx="13" ry="8" fill="#fff"/><ellipse cx="120" cy="94" rx="13" ry="8" fill="#fff"/><circle cx="82" cy="94" r="5" fill="#14213d"/><circle cx="122" cy="94" r="5" fill="#14213d"/>`, '36 64 158 60'],
+    ['racket', 'hand', 'Tennis racket', 700, `<path d="M178 134 188 98" ${S} style="stroke-width:9"/><ellipse cx="196" cy="70" rx="20" ry="29" transform="rotate(14 196 70)" fill="#f2fffc" ${S} style="stroke:#f0483e;stroke-width:6"/><path d="M190 46 186 92M200 44 196 96M210 52 206 88M180 62 214 66M178 76 212 80" stroke="#14213d" stroke-width="1.5"/>`, '164 34 60 106'],
+    ['wand', 'hand', 'Magic wand', 1200, `<path d="M174 138 196 90" ${S} style="stroke-width:8"/><path d="M200 54l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2Z" fill="#8be9ff" ${S}/>`, '164 46 62 98'],
+    ['kicks', 'feet', 'Red trainers', 800, [[54, 1], [146, -1]].map(p => `<g transform="translate(${p[0]} 178) scale(${p[1]} 1)"><path d="M38 0V22H-4C-6 10 8 12 18 0Z" fill="#f0483e" ${S}/><path d="M-4 22H38" stroke="#fff" stroke-width="5"/></g>`).join(''), '44 170 112 38'],
+    ['rocket', 'feet', 'Rocket boots', 2000, [[54, 1], [146, -1]].map(p => `<g transform="translate(${p[0]} 166) scale(${p[1]} 1)"><path d="M6 24l7 18 7-9 7 9 7-18Z" fill="#ff9d2e" ${S} style="stroke-width:2.5"/><path d="M38 -4V24H-2C-4 10 8 10 16 -4Z" fill="#b9c6d6" ${S}/><path d="M16 6H38" stroke="#2463d6" stroke-width="5"/></g>`).join(''), '44 156 112 56'],
+    ['cape', 'back', 'Hero cape', 1500, `<path d="M62 56C34 100 22 150 6 184 40 176 60 196 100 184 140 196 160 176 194 184 178 150 166 100 138 56Z" fill="#f0483e" ${S}/>`, '0 50 200 144'],
+    ['jet', 'back', 'Jetpack', 2500, [10, 162].map(x => `<path d="M${x + 5} 150l8 34 7-14 7 14 5-34Z" fill="#ff9d2e" ${S}/><rect x="${x}" y="62" width="34" height="90" rx="17" fill="#b9c6d6" ${S}/><path d="M${x + 2} 90h30" stroke="#2463d6" stroke-width="7"/>`).join(''), '0 54 206 136'],
+    ['wings', 'back', 'Angel wings', 4000, [1, -1].map(d => `<g transform="translate(100 0) scale(${d} 1)"><path d="M46 110C60 50 82 24 112 18 118 40 116 54 108 66 116 70 112 88 100 94 106 102 94 120 82 120 74 134 58 136 46 130Z" fill="#fff" ${S}/><path d="M66 88Q90 80 108 66M62 110Q84 106 100 94" fill="none" ${S}/></g>`).join(''), '-16 10 232 132'],
+    ['puppy', 'pet', 'Puppy', 1400, `<path d="M12 200V176Q12 164 28 164T46 176V200Z" fill="#c98a4b" ${S}/><circle cx="29" cy="154" r="17" fill="#e0a868" ${S}/><path d="M14 144Q2 150 8 168 18 168 17 152ZM44 144Q56 150 50 168 40 168 41 152Z" fill="#8a5427" ${S}/><circle cx="23" cy="152" r="2.6" fill="#14213d"/><circle cx="35" cy="152" r="2.6" fill="#14213d"/><ellipse cx="29" cy="160" rx="4.5" ry="3.2" fill="#14213d"/>`, '0 132 58 72'],
+    ['robot', 'pet', 'Robot pal', 2200, `<path d="M29 138V128" ${S}/><circle cx="29" cy="125" r="5" fill="#f0483e" ${S}/><rect x="9" y="138" width="40" height="28" rx="8" fill="#8be9ff" ${S}/><rect x="13" y="170" width="32" height="28" rx="6" fill="#b9c6d6" ${S}/><circle cx="21" cy="151" r="4" fill="#14213d"/><circle cx="37" cy="151" r="4" fill="#14213d"/><path d="M22 160H36" stroke="#14213d" stroke-width="3"/><circle cx="29" cy="184" r="5" fill="#ffc329"/>`, '0 116 58 88'],
+    ['dragon', 'pet', 'Baby dragon', 5000, `<path d="M14 172Q-6 150 2 136 12 146 22 162Z" fill="#ffc329" ${S}/><path d="M12 200Q6 166 30 164T50 200Z" fill="#3fb56b" ${S}/><path d="M20 200Q18 180 31 180T42 200Z" fill="#d6f5b8"/><path d="M18 140l4-14 9 9 9-9 4 14Z" fill="#ffc329" ${S}/><circle cx="31" cy="152" r="18" fill="#58d084" ${S}/><circle cx="25" cy="149" r="3" fill="#14213d"/><circle cx="38" cy="149" r="3" fill="#14213d"/><path d="M24 159Q31 165 38 159" fill="none" ${S} style="stroke-width:3"/>`, '-4 118 64 86'],
+    ['silver', 'skin', 'Silver coin', 1000, ['#c3ced9', '#e6edf3', '#93a3b3', '#7a8a9a']],
+    ['ruby', 'skin', 'Ruby coin', 2500, ['#e8384f', '#ff8291', '#b81f36', '#8f1226'], '', { sport: 50 }],
+    ['amethyst', 'skin', 'Amethyst coin', 2500, ['#9a5be0', '#cfa6ff', '#7637bd', '#552390'], '', { psychology: 50 }],
+    ['sapphire', 'skin', 'Sapphire coin', 2500, ['#3f84f0', '#9cc4ff', '#2463d6', '#163f91'], '', { business: 50 }],
+    ['diamond', 'skin', 'Diamond coin', 10000, ['#8be9ff', '#f0fcff', '#4cc3e0', '#238fae'], '', { all: 80 }],
+    ['beach', 'bg', 'Beach', 750, '#8be0f5'], ['snow', 'bg', 'Snowy peak', 1250, '#86b6e8'], ['vault', 'bg', 'Treasure vault', 6000, '#5a3a24', '', { all: 50 }]
+  ].map(a => ({ id: a[0], slot: a[1], name: a[2], price: a[3], art: a[4], vb: a[5], need: a[6] }));
   const deco = {
+    beach: '<circle cx="184" cy="22" r="18" fill="#ffc329"/><path d="M0 128H220V180H0Z" fill="#35b3cf"/><path d="M0 166Q110 146 220 166V210H0Z" fill="#f6dc9a"/>',
+    snow: '<path d="M-10 210 62 58 110 140 160 40 232 210Z" fill="#6b86a8"/><path d="M42 100 62 58 84 96 70 88 60 100ZM136 88 160 40 182 92 168 80 154 94Z" fill="#fff"/><path d="M0 178Q110 160 220 178V210H0Z" fill="#fff"/>',
+    vault: [0, 40, 80, 120, 160, 200].map((x, i) => `<ellipse cx="${x + 10}" cy="${186 - (i % 2) * 12}" rx="38" ry="26" fill="#ffc329" stroke="#d48a00" stroke-width="3"/>`).join('') + '<circle cx="36" cy="30" r="7" fill="#8be9ff"/><circle cx="186" cy="24" r="7" fill="#ff8291"/><path d="M0 60H220M0 110H220" stroke="#442a18" stroke-width="5"/>',
     stadium: `<path d="M0 210H220V150Q110 130 0 150Z" fill="#8fdb8f"/><path d="M110 138V210M0 182H220" stroke="#fff" stroke-width="4"/>`,
     space: [[20, 30], [60, 12], [196, 24], [30, 120], [204, 170], [14, 190], [170, 8]].map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff"/>`).join('') + '<circle cx="24" cy="72" r="13" fill="#f0a35e"/><ellipse cx="24" cy="72" rx="23" ry="5" fill="none" stroke="#fff" stroke-width="3"/>',
     disco: [['#ffc329', 10, 40], ['#12a99a', 70, 100], ['#fff', 150, 190]].map(p => `<path d="M110 -10 ${p[1]} 210H${p[2]}Z" fill="${p[0]}" opacity=".35"/>`).join('')
   };
   window.buddy = (wear = {}, mood = 'happy') => {
     const it = s => (ITEMS.find(i => i.id === wear[s]) || {}).art || '', bg = ITEMS.find(i => i.id === wear.bg);
+    const sk = (ITEMS.find(i => i.id === wear.skin) || { art: ['#ffc329', '#ffd968', '#e79f00', '#d48a00'] }).art;
     const mouth = { happy: 'M80 112Q100 134 120 112', wow: 'M90 114a10 12 0 1 0 20 0a10 12 0 1 0-20 0', oops: 'M84 122Q100 108 116 122' }[mood];
-    return `<svg viewBox="0 -14 220 224" class="buddy" aria-hidden="true">${bg ? `<rect x="0" y="-14" width="220" height="224" rx="28" fill="${bg.art}"/><g>${deco[bg.id]}</g>` : ''}
-      <path d="M82 158V192H68M118 158V192H132M42 112Q22 120 22 96M158 112Q174 118 178 128" fill="none" ${S} style="stroke-width:7"/>
-      <circle cx="104" cy="104" r="62" fill="#d48a00" ${S}/><circle cx="100" cy="100" r="62" fill="#ffc329" ${S}/><circle cx="100" cy="100" r="49" fill="#ffd968" stroke="#e79f00" stroke-width="4"/>
+    return `<svg viewBox="0 -14 220 224" class="buddy" aria-hidden="true">${bg ? `<rect x="0" y="-14" width="220" height="224" rx="28" fill="${bg.art}"/><clipPath id="frame"><rect y="-14" width="220" height="224" rx="28"/></clipPath><g clip-path="url(#frame)">${deco[bg.id]}</g>` : ''}${it('back')}
+      <path d="M82 158V192H68M118 158V192H132M42 112Q22 120 22 96M158 112Q174 118 178 128" fill="none" ${S} style="stroke-width:7"/>${it('feet')}
+      <circle cx="104" cy="104" r="62" fill="${sk[3]}" ${S}/><circle cx="100" cy="100" r="62" fill="${sk[0]}" ${S}/><circle cx="100" cy="100" r="49" fill="${sk[1]}" stroke="${sk[2]}" stroke-width="4"/>
       <circle cx="80" cy="94" r="7" fill="${INK}"/><circle cx="120" cy="94" r="7" fill="${INK}"/><circle cx="82" cy="91" r="2.5" fill="#fff"/><circle cx="122" cy="91" r="2.5" fill="#fff"/>
       <circle cx="66" cy="110" r="7" fill="#ff9d6b" opacity=".7"/><circle cx="134" cy="110" r="7" fill="#ff9d6b" opacity=".7"/>
-      <path d="${mouth}" fill="none" ${S}/>${it('face')}${it('hat')}${it('hand')}</svg>`;
+      <path d="${mouth}" fill="none" ${S}/>${it('face')}${it('hat')}${it('hand')}${it('pet')}</svg>`;
   };
-  window.itemArt = i => i.slot === 'bg' ? `<svg viewBox="0 -14 220 224"><rect y="-14" width="220" height="224" rx="28" fill="${i.art}"/>${deco[i.id]}</svg>`
+  window.itemArt = i => i.slot === 'skin' ? buddy({ skin: i.id }) : i.vb ? `<svg viewBox="${i.vb}">${i.art}</svg>` : i.slot === 'bg' ? `<svg viewBox="0 -14 220 224"><rect y="-14" width="220" height="224" rx="28" fill="${i.art}"/>${deco[i.id]}</svg>`
     : `<svg viewBox="${{ hat: '30 -16 146 92', face: '46 66 108 72', hand: { ball: '158 104 52 52', case: '154 106 60 56', trophy: '148 84 74 66' }[i.id] || '150 10 70 124' }[i.slot]}">${i.art}</svg>`;
 })();

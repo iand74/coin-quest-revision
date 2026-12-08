@@ -59,3 +59,6 @@ p{margin:0 0 12px}
 .real{margin:0 0 16px}.row{display:flex;gap:8px;margin-top:10px}.row a{color:inherit;text-decoration:none;border-radius:14px;min-height:54px;padding:8px 12px;display:flex;align-items:center;line-height:1.2;font-size:15px}
 .open{flex:1;justify-content:space-between;gap:8px;background:#ffe9a8;border:2px solid var(--ink)}.ms{width:104px;border:2px solid var(--ink);font-weight:700;text-align:center;justify-content:center}
 .tag{display:flex;align-items:center;gap:4px;font-weight:800;white-space:nowrap}.tag .coin{width:18px;height:18px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.mirror{position:sticky;top:calc(env(safe-area-inset-top) + 60px);z-index:4;display:grid;grid-template-columns:120px 1fr;align-items:center;gap:14px;background:var(--sea);margin:-34px -16px 14px;padding:26px 16px 8px;border-bottom:3px solid var(--ink)}.mirror .say{text-align:left;margin:0}.mirror small{display:block;font-size:14px;margin-top:4px}
+.item small{font-size:12px;font-weight:600}
+.clock{height:12px;border-radius:6px;background:#fff;overflow:hidden;margin-bottom:10px}.clock i{display:block;height:100%;width:100%;background:var(--world)}
