@@ -1,5 +1,5 @@
 // Newest version when online. Saved copy when offline or if the signal is too slow.
-const CACHE = 'coin-quest', FILES = ['./', 'index.html', 'style.css', 'app.js', 'art.js', 'questions/sport.js', 'questions/psychology.js', 'questions/business.js', 'questions/add.js', 'questions/papers.js', 'questions/sport-more.js', 'questions/psychology-more.js', 'questions/business-more.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const CACHE = 'coin-quest', FILES = ['./', 'index.html', 'style.css', 'app.js', 'art.js', 'dash.js', 'questions/sport.js', 'questions/psychology.js', 'questions/business.js', 'questions/add.js', 'questions/papers.js', 'questions/sport-more.js', 'questions/psychology-more.js', 'questions/business-more.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

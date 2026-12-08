@@ -1,6 +1,6 @@
 (function () {
-  const VERSION = '2026-12-08.2'; // must match version.json
-  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 10, PRIZE = 100;
+  const VERSION = '2026-12-08.3'; // must match version.json
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 10, PRIZE = 100, LAND = 10;
   const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
   let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {}, daily: { day: '', n: {}, paid: [] } };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
@@ -111,7 +111,7 @@
   }
   function papers(sub) {
     const s = BANK[sub], topics = [...new Set(pool(sub).map(q => q.topic))];
-    show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then a coin rush. New questions pay most. Ones you have mastered pay ${KNOWN} coins.</p>
+    show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then an asteroid dash. New questions pay most. Ones you have mastered pay ${KNOWN} coins.</p>
       ${Object.keys(s.papers).map(p => `<button class="door" data-p="${p}" style="--c:var(--world)"><span class="ico" style="color:#fff;font-weight:900">${p.slice(-1)}</span><span><b>${p}</b><small>${esc([...new Set(pool(sub, p).map(q => q.topic))].join(', '))}</small></span></button>`).join('')}
       <button class="door" data-p="" style="--c:var(--gold)"><span class="ico">🎲</span><span><b>Mix it up</b><small>Questions from both exams</small></span></button>
       <button class="door" id="boss" style="--c:#dbe5ea"><span class="ico">${buddy({ skin: 'silver' }, 'oops')}</span><span><b>Boss battle</b><small>${BOSS} questions against the clock. 3 lives, no hints, double coins.${S.boss[sub] === new Date().toDateString() ? ' Beaten today!' : ` Win ${PRIZE} extra.`}</small></span></button>
@@ -176,7 +176,7 @@
       if (!second) R.marks[R.i] = ok ? 'ok' : 'no';
       save();
       const last = R.i + 1 >= ROUND + (R.i + 1 >= ROUND ? R.retry.length : 0), out = R.boss && !R.lives;
-      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : (b ? 'Not quite' : 'Out of time') + (R.boss ? `. ${R.lives ? `${R.lives} ${R.lives === 1 ? 'life' : 'lives'} left` : 'No lives left'}` : '')}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${out ? 'See your score' : last ? 'Coin rush!' : 'Next question'}</button><div id="photo"></div>`;
+      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : (b ? 'Not quite' : 'Out of time') + (R.boss ? `. ${R.lives ? `${R.lives} ${R.lives === 1 ? 'life' : 'lives'} left` : 'No lives left'}` : '')}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${out ? 'See your score' : last ? 'Asteroid dash!' : 'Next question'}</button><div id="photo"></div>`;
       $('#next').onclick = () => { R.i++; ask(R); };
       $('#why').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
       if (q.wiki) photo(q.wiki, $('#photo'));
@@ -207,33 +207,17 @@
     } catch (e) { }
   }
 
-  /* coin rush: more right answers = more time */
+  /* asteroid dash after each round (dash.js). Answers that are not yet mastered make the flight longer. */
   function rush(R) {
-    const today = new Date().toDateString();
-    if (R.boss && S.boss[R.sub] !== today) { S.boss[R.sub] = today; R.prize = PRIZE; R.won += PRIZE; earn(PRIZE); }
+    const now = dayStr();
+    if (R.boss && S.boss[R.sub] !== now) { S.boss[R.sub] = now; R.prize = PRIZE; R.won += PRIZE; earn(PRIZE); }
     if (!R.right) return done(R, 0);
-    const secs = 3 + R.fresh; let got = 0;
+    const secs = 15 + R.fresh * 2;
     show('', R.sub, false); const me = token, el = document.createElement('div'); el.className = 'rush'; app.append(el);
-    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>${R.boss ? 'Boss beaten!' : 'Coin rush!'}</h1><p>${R.prize ? `+${R.prize} coins for winning.<br>` : ''}You have ${secs} seconds. New questions give you more time.<br>Tap the falling coins. Gems are worth 5.</p><button class="big-btn" id="go">Go!</button></div>`;
-    $('#go').onclick = () => {
-      el.innerHTML = `<div class="hud"><span id="left">${secs}s</span><span id="got">0 coins</span></div>`;
-      const t0 = performance.now(); let next = 0, last = t0, ds = [];
-      const tick = now => {
-        if (me !== token) return;
-        const t = (now - t0) / 1000, dt = Math.min(.05, (now - last) / 1000); last = now;
-        if (t >= secs) { S.coins += got; R.won += got; save(); paint(); beep([523, 659, 784, 1047]); return done(R, got); }
-        $('#left').textContent = Math.ceil(secs - t) + 's';
-        if (t > next) {
-          next = t + .3; const gem = Math.random() < .12, b = document.createElement('button'); b.className = 'drop' + (gem ? ' gem' : ''); b.textContent = gem ? '5' : '1'; b.setAttribute('aria-label', gem ? 'Gem' : 'Coin');
-          b.style.left = 8 + Math.random() * (innerWidth - 80) + 'px'; b.style.top = '-70px'; const d = { b, y: 0, v: innerHeight * (.35 + Math.random() * .25) };
-          const hit = e => { e.preventDefault(); if (!b.isConnected) return; got += gem ? 5 : 1; $('#got').textContent = got + ' coins'; beep(gem ? [988, 1319] : [1047]); b.remove(); };
-          b.onpointerdown = hit; b.onclick = hit; el.append(b); ds.push(d);
-        }
-        ds = ds.filter(d => { d.y += d.v * dt; d.b.style.transform = `translateY(${d.y}px)`; if (d.y > innerHeight + 80) d.b.remove(); return d.b.isConnected; });
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    };
+    const finish = n => { if (me !== token) return; R.won += n; if (n) earn(n); done(R, n); };
+    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>${R.boss ? 'Boss beaten!' : 'Asteroid dash!'}</h1><p>${R.prize ? `+${R.prize} coins for winning.<br>` : ''}Swipe left and right to dodge the asteroids. Watch for coins falling among them.</p><p>${secs} second flight. Two hits and it is over, but you keep your coins. Land safely for ${LAND} more.</p><button class="big-btn" id="go">Launch!</button><button class="big-btn plain" id="skip">Skip (+${LAND} coins)</button></div>`;
+    $('#skip').onclick = () => finish(LAND);
+    $('#go').onclick = () => { beep([330, 440, 660]); dash(el, { secs, hits: 2, beep, end: (n, safe) => finish(n + (safe ? LAND : 0)) }); };
   }
 
   function done(R, got) {
