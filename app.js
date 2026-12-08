@@ -1,8 +1,8 @@
 (function () {
-  const VERSION = '2026-12-08.3'; // must match version.json
-  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 10, PRIZE = 100, LAND = 10;
+  const VERSION = '2026-12-08.4'; // must match version.json
+  const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 30, BEAT = 5, POINT = 5, PRIZE = 100, TOP = 25, LAND = 10;
   const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
-  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {}, daily: { day: '', n: {}, paid: [] } };
+  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {}, daily: { day: '', n: {}, paid: [] }, name: 'Ben', scores: {} };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -54,7 +54,7 @@
     return [
       { key: 'right:' + a, goal: 10, text: `Get 10 right in ${BANK[a].name}` },
       { key: 'topic:' + b + topic, goal: 1, text: `Finish a ${BANK[b].name} round on ${topic}`, go: () => start(b, '', topic) },
-      [{ key: 'run', goal: 6, text: 'Get 6 in a row' }, { key: 'boss:' + c, goal: 1, text: `Beat the ${BANK[c].name} boss` }, { key: 'paper', goal: 1, text: 'Open a real exam paper' }, { key: 'round', goal: 4, text: 'Finish 4 rounds' }][d % 4]
+      [{ key: 'run', goal: 6, text: 'Get 6 in a row' }, { key: 'boss:' + c, goal: 1, text: `Beat the ${BANK[c].name} boss (score ${BEAT})`, go: () => boss(c) }, { key: 'paper', goal: 1, text: 'Open a real exam paper' }, { key: 'round', goal: 4, text: 'Finish 4 rounds' }][d % 4]
     ];
   };
   const today = () => { if (S.daily.day !== dayStr()) S.daily = { day: dayStr(), n: {}, paid: [] }; return S.daily; };
@@ -114,13 +114,13 @@
     show(`<h2>${s.name}</h2><p>${esc(s.board)}. ${ROUND} questions, then an asteroid dash. New questions pay most. Ones you have mastered pay ${KNOWN} coins.</p>
       ${Object.keys(s.papers).map(p => `<button class="door" data-p="${p}" style="--c:var(--world)"><span class="ico" style="color:#fff;font-weight:900">${p.slice(-1)}</span><span><b>${p}</b><small>${esc([...new Set(pool(sub, p).map(q => q.topic))].join(', '))}</small></span></button>`).join('')}
       <button class="door" data-p="" style="--c:var(--gold)"><span class="ico">🎲</span><span><b>Mix it up</b><small>Questions from both exams</small></span></button>
-      <button class="door" id="boss" style="--c:#dbe5ea"><span class="ico">${buddy({ skin: 'silver' }, 'oops')}</span><span><b>Boss battle</b><small>${BOSS} questions against the clock. 3 lives, no hints, double coins.${S.boss[sub] === new Date().toDateString() ? ' Beaten today!' : ` Win ${PRIZE} extra.`}</small></span></button>
+      <button class="door" id="boss" style="--c:#dbe5ea"><span class="ico">${buddy({ skin: 'silver' }, 'oops')}</span><span><b>Boss battle</b><small>${BOSS} seconds. How many can you get? ${(S.scores[sub] || [])[0] ? `Score to beat: ${S.scores[sub][0].n}` : 'Set the first high score.'}</small></span></button>
       <button class="door paper" id="real"><span class="ico">📝</span><span><b>Real exam papers</b><small>Earn ${PAY} coins for each one you open</small></span></button>
       <h2 style="margin-top:24px">Practise one topic</h2>
       ${topics.map(t => { const m = mastery(pool(sub).filter(q => q.topic === t)); return `<button class="pick" data-t="${esc(t)}"><span class="topic" style="margin:0"><span>${esc(t)}</span><span>${m}%</span></span><span class="meter" style="background:#fff"><i style="width:${m}%"></i></span></button>`; }).join('')}`, sub);
     app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => start(sub, b.dataset.p));
     app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => start(sub, '', b.dataset.t));
-    $('#real').onclick = () => real(sub); $('#boss').onclick = () => start(sub, '', '', true);
+    $('#real').onclick = () => real(sub); $('#boss').onclick = () => boss(sub);
   }
 
   /* official papers: coins once a day for each, up to PAYDAY a day */
@@ -141,54 +141,96 @@
   }
 
   /* quiz: wrong ones first, then new, then the least practised */
-  function start(sub, paper, topic, boss) {
+  function start(sub, paper, topic) {
     playing = true;
     const rank = q => S.seen[q.id] === 0 ? 0 : S.seen[q.id] === undefined ? 1 : 1 + S.seen[q.id];
     const list = shuffle(pool(sub, paper).filter(q => !topic || q.topic === topic)).sort((a, b) => rank(a) - rank(b)), redo = list.filter(q => rank(q) === 0).slice(0, 4);
-    const R = { sub, paper, topic, boss, lives: 3, fresh: 0, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, (boss ? BOSS : ROUND) - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
+    const R = { sub, paper, topic, fresh: 0, list: shuffle(redo.concat(list.filter(q => !redo.includes(q)).slice(0, ROUND - redo.length))), i: 0, marks: [], combo: 0, best: 0, right: 0, won: 0, retry: [] };
     ask(R);
   }
   function ask(R) {
     const ROUND = R.list.length, second = R.i >= ROUND, q = second ? R.retry[R.i - ROUND] : R.list[R.i];
-    if (R.boss && !R.lives) return done(R, 0);
     if (!q) return rush(R);
-    const secs = q.pic[0] === 'table' ? 45 : 30;
     const opts = shuffle(q.opts);
     show(`<div class="steps" role="img" aria-label="Question ${Math.min(R.i + 1, ROUND)} of ${ROUND}">${R.list.map((_, i) => `<i class="${R.marks[i] || (i === R.i ? 'now' : '')}"></i>`).join('')}</div>
-      <div class="topic"><span>${second ? 'Second chance' : esc(q.topic)}</span><span>${R.boss ? `<span role="img" aria-label="${R.lives} lives left">${'❤️'.repeat(R.lives)}${'🖤'.repeat(3 - R.lives)}</span>` : R.combo > 1 ? `🔥 ${R.combo} in a row` : esc(q.paper)}</span></div>
-      ${R.boss ? `<div class="clock"><i id="clock"></i></div>` : ''}<div class="pic">${picture(q.pic)}</div><p class="q">${esc(q.q)}</p>
+      <div class="topic"><span>${second ? 'Second chance' : esc(q.topic)}</span><span>${R.combo > 1 ? `🔥 ${R.combo} in a row` : esc(q.paper)}</span></div>
+      <div class="pic">${picture(q.pic)}</div><p class="q">${esc(q.q)}</p>
       <div id="opts">${opts.map((o, i) => `<button class="ans" data-i="${i}">${esc(o)}</button>`).join('')}</div>
-      <button class="hint" id="hint" ${R.boss ? 'hidden' : ''} ${S.coins < HINT ? 'disabled' : ''}>Remove two wrong answers (${HINT} coins)</button><div id="why"></div>`, R.sub);
+      <button class="hint" id="hint" ${S.coins < HINT ? 'disabled' : ''}>Remove two wrong answers (${HINT} coins)</button><div id="why"></div>`, R.sub);
     const bs = [...app.querySelectorAll('.ans')];
     $('#hint').onclick = () => {
       if (S.coins < HINT) return; S.coins -= HINT; save(); paint(); $('#hint').disabled = true;
       shuffle(bs.filter(b => opts[b.dataset.i] !== q.right)).slice(0, 2).forEach(b => { b.disabled = true; b.classList.add('dim'); });
     };
-    const me = token; let timer;
-    const answer = b => { // b is null when time runs out
-      const ok = !!b && opts[b.dataset.i] === q.right, known = S.seen[q.id] >= 2; let n = 0;
-      clearInterval(timer); $('#hint').remove();
+    const answer = b => {
+      const ok = opts[b.dataset.i] === q.right, known = S.seen[q.id] >= 2; let n = 0;
+      $('#hint').remove();
       bs.forEach(x => { x.disabled = true; x.classList.add(opts[x.dataset.i] === q.right ? 'right' : x === b ? 'wrong' : 'dim'); });
       if (ok) {
-        if (second) n = 5; else { R.combo++; R.right++; R.best = Math.max(R.best, R.combo); if (!known) R.fresh++; n = (known ? KNOWN : 10 + Math.min(10, (R.combo - 1) * 2)) * (R.boss ? 2 : 1); S.seen[q.id] = (S.seen[q.id] || 0) + 1; }
+        if (second) n = 5; else { R.combo++; R.right++; R.best = Math.max(R.best, R.combo); if (!known) R.fresh++; n = known ? KNOWN : 10 + Math.min(10, (R.combo - 1) * 2); S.seen[q.id] = (S.seen[q.id] || 0) + 1; }
         R.won += n; earn(n, b); if (!second) { note('right:' + R.sub); note('run', R.combo, true); } beep([660, 880, 1175]);
-      } else { if (R.boss) { R.lives--; R.combo = 0; R.missed = (R.missed || 0) + 1; } else if (!second) { R.combo = 0; R.retry.push(q); } S.seen[q.id] = 0; beep([260, 200], 'sine'); }
+      } else { if (!second) { R.combo = 0; R.retry.push(q); } S.seen[q.id] = 0; beep([260, 200], 'sine'); }
       if (!second) R.marks[R.i] = ok ? 'ok' : 'no';
       save();
-      const last = R.i + 1 >= ROUND + (R.i + 1 >= ROUND ? R.retry.length : 0), out = R.boss && !R.lives;
-      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : (b ? 'Not quite' : 'Out of time') + (R.boss ? `. ${R.lives ? `${R.lives} ${R.lives === 1 ? 'life' : 'lives'} left` : 'No lives left'}` : '')}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${out ? 'See your score' : last ? 'Asteroid dash!' : 'Next question'}</button><div id="photo"></div>`;
+      const last = R.i + 1 >= ROUND + (R.i + 1 >= ROUND ? R.retry.length : 0);
+      $('#why').innerHTML = `<div class="why"><h3>${ok ? `Correct! +${n} coins` : 'Not quite'}</h3>${ok ? '' : `<p><b>Answer: ${esc(q.right)}</b></p>`}<p style="margin:0">${esc(q.why)}</p></div><button class="big-btn" id="next">${last ? 'Asteroid dash!' : 'Next question'}</button><div id="photo"></div>`;
       $('#next').onclick = () => { R.i++; ask(R); };
       $('#why').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
       if (q.wiki) photo(q.wiki, $('#photo'));
     };
     bs.forEach(b => b.onclick = () => answer(b));
-    if (R.boss) {
-      const end = Date.now() + secs * 1000;
-      timer = setInterval(() => {
-        if (me !== token) return clearInterval(timer);
-        const left = end - Date.now(); $('#clock').style.width = Math.max(0, left / secs / 10) + '%'; if (left <= 0) answer(null);
-      }, 100);
-    }
+  }
+
+  /* boss battle: one BOSS second clock, short questions, high score table kept on this phone.
+     A wrong answer takes a point and a second of time, so random tapping does not work. */
+  const quick = sub => pool(sub).filter(q => q.pic[0] === 'scene' && q.q.length + q.opts.join('').length < 165);
+  const table = (sub, mark) => { const l = S.scores[sub] || []; return `<section class="why real"><h3>🏆 ${BANK[sub].name} high scores</h3>${l.length ? `<ol class="high">${l.map((x, i) => `<li class="${x === mark ? 'me' : ''}"><span>${i + 1}</span><b>${esc(x.name)}</b><small>${esc(x.d)}</small><b>${x.n}</b></li>`).join('')}</ol>` : '<p style="margin:0">No scores yet. Be the first!</p>'}</section>`; };
+  function boss(sub) {
+    playing = true;
+    show(`<div class="mid-buddy" style="width:130px">${buddy({ skin: 'silver' }, 'oops')}</div><h2 style="text-align:center">Boss battle</h2>
+      <p>You have ${BOSS} seconds in total. Right answers score a point. Wrong ones lose a point and waste time.</p>
+      <p>Each point is worth ${POINT} coins. Score ${BEAT} to beat the boss${S.boss[sub] === dayStr() ? ' (beaten today)' : ` for ${PRIZE} extra, once a day`}.</p>
+      <label class="name">Playing as <input id="name" maxlength="10" autocomplete="off" value="${esc(S.name)}"></label>
+      <button class="big-btn" id="go" style="margin-bottom:20px">Start the clock</button>${table(sub)}`, sub);
+    $('#go').onclick = () => { S.name = $('#name').value.trim() || 'Ben'; save(); fight(sub); };
+  }
+  function fight(sub) {
+    const list = shuffle(quick(sub)), miss = []; let i = 0, score = 0, right = 0, ready = 0, over = false;
+    show(`<div class="clock"><i id="clock"></i></div><div class="topic fight"><span id="secs">${BOSS}s</span><span id="score">Score 0</span></div><div id="card"></div>`, sub);
+    const me = token, end = Date.now() + BOSS * 1000;
+    const next = () => {
+      const q = list[i++ % list.length], opts = shuffle(q.opts); ready = Date.now() + 200;
+      $('#card').innerHTML = `<p class="q fast">${esc(q.q)}</p>${opts.map(o => `<button class="ans">${esc(o)}</button>`).join('')}`;
+      const bs = [...$('#card').querySelectorAll('.ans')];
+      bs.forEach((b, k) => b.onclick = () => {
+        if (over || Date.now() < ready || Date.now() >= end) return;
+        const ok = opts[k] === q.right; bs.forEach((x, j) => { x.disabled = true; x.classList.add(opts[j] === q.right ? 'right' : x === b ? 'wrong' : 'dim'); });
+        if (ok) { score++; right++; S.seen[q.id] = (S.seen[q.id] || 0) + 1; beep([880, 1175]); note('right:' + sub); }
+        else { score = Math.max(0, score - 1); if (!miss.includes(q)) miss.push(q); if (!(S.seen[q.id] >= 2)) S.seen[q.id] = 0; save(); beep([220], 'sine'); } // a rushed slip does not undo mastery
+        $('#score').textContent = 'Score ' + score;
+        setTimeout(() => { if (me === token && !over) next(); }, ok ? 220 : 1000);
+      });
+    };
+    const timer = setInterval(() => {
+      if (me !== token) return clearInterval(timer);
+      const left = end - Date.now(); $('#clock').style.width = Math.max(0, left / BOSS / 10) + '%'; $('#secs').textContent = Math.max(0, Math.ceil(left / 1000)) + 's';
+      if (left <= 0) { over = true; clearInterval(timer); fought(sub, score, right, miss); }
+    }, 100);
+    next();
+  }
+  function fought(sub, n, right, miss) {
+    const old = S.scores[sub] || [], best = old[0] ? old[0].n : 0, row = { n, name: S.name, d: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) };
+    if (n) S.scores[sub] = old.concat(row).sort((a, b) => b.n - a.n).slice(0, 10);
+    const place = (S.scores[sub] || []).indexOf(row) + 1, beat = n >= BEAT, prize = beat && S.boss[sub] !== dayStr() ? PRIZE : 0, top = n > best ? TOP : 0, won = n * POINT + prize + top;
+    if (prize) S.boss[sub] = dayStr();
+    show(`<h2 style="text-align:center">${top ? 'New high score!' : beat ? 'You beat the boss!' : place ? `Number ${place} on the table!` : 'Time’s up!'}</h2>
+      <div class="score"><div><b>${n}</b>score</div><div><b>${right}</b>right</div><div><b>${won}</b>coins won</div></div>
+      ${prize || top ? `<p style="text-align:center">${[top && `+${top} for the top score`, prize && `+${prize} for beating the boss`].filter(Boolean).join(', ')}</p>` : ''}
+      <button class="big-btn" id="again">Try again</button><button class="big-btn plain" id="back" style="margin-bottom:20px">Back to ${BANK[sub].name}</button>${table(sub, row)}
+      ${miss.length ? `<section class="why real"><h3>Learn these for next time</h3>${miss.map(q => `<p>${esc(q.q)}<br><b>${esc(q.right)}</b><br><small>${esc(q.why)}</small></p>`).join('')}</section>` : ''}`, sub);
+    if (won) earn(won); save(); beep(beat || top ? [523, 659, 784, 1047] : [440, 330]);
+    if (beat) note('boss:' + sub);
+    $('#again').onclick = () => boss(sub); $('#back').onclick = () => { playing = false; papers(sub); };
   }
 
   /* freely licensed photo, live from Wikipedia. If it fails the game carries on without it. */
@@ -209,13 +251,11 @@
 
   /* asteroid dash after each round (dash.js). Answers that are not yet mastered make the flight longer. */
   function rush(R) {
-    const now = dayStr();
-    if (R.boss && S.boss[R.sub] !== now) { S.boss[R.sub] = now; R.prize = PRIZE; R.won += PRIZE; earn(PRIZE); }
     if (!R.right) return done(R, 0);
     const secs = 15 + R.fresh * 2;
     show('', R.sub, false); const me = token, el = document.createElement('div'); el.className = 'rush'; app.append(el);
     const finish = n => { if (me !== token) return; R.won += n; if (n) earn(n); done(R, n); };
-    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>${R.boss ? 'Boss beaten!' : 'Asteroid dash!'}</h1><p>${R.prize ? `+${R.prize} coins for winning.<br>` : ''}Swipe left and right to dodge the asteroids. Watch for coins falling among them.</p><p>${secs} second flight. Two hits and it is over, but you keep your coins. Land safely for ${LAND} more.</p><button class="big-btn" id="go">Launch!</button><button class="big-btn plain" id="skip">Skip (+${LAND} coins)</button></div>`;
+    el.innerHTML = `<div class="mid"><div class="mid-buddy">${buddy(S.wear, 'wow')}</div><h1>Asteroid dash!</h1><p>Swipe left and right to dodge the asteroids. Watch for coins falling among them.</p><p>${secs} second flight. Two hits and it is over, but you keep your coins. Land safely for ${LAND} more.</p><button class="big-btn" id="go">Launch!</button><button class="big-btn plain" id="skip">Skip (+${LAND} coins)</button></div>`;
     $('#skip').onclick = () => finish(LAND);
     $('#go').onclick = () => { beep([330, 440, 660]); dash(el, { secs, hits: 2, beep, end: (n, safe) => finish(n + (safe ? LAND : 0)) }); };
   }
@@ -223,13 +263,13 @@
   function done(R, got) {
     let gift = 0;
     if (S.day !== dayStr()) { S.streak = streak() + 1; S.day = dayStr(); gift = bonus(S.streak); save(); if (gift) { earn(gift); toast(`${S.streak} day streak! +${gift} coins`); } }
-    if (!(R.boss && !R.lives)) { note('round'); if (R.boss) note('boss:' + R.sub); if (R.topic) note('topic:' + R.sub + R.topic); }
-    const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price).find(i => !locked(i)), lost = R.boss && !R.lives;
-    show(`<div class="mid-buddy hop">${buddy(S.wear, lost ? 'oops' : R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${lost ? 'The boss won this time!' : R.boss ? 'You beat the boss!' : R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
+    note('round'); if (R.topic) note('topic:' + R.sub + R.topic);
+    const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price).find(i => !locked(i));
+    show(`<div class="mid-buddy hop">${buddy(S.wear, R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
       <div class="score"><div><b>${R.right}/${R.list.length}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
       <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${num(next.price - S.coins)} more coins for the ${esc(next.name.toLowerCase())}.`) : ITEMS.every(i => S.own.includes(i.id)) ? 'You own every reward!' : 'Master more questions to unlock the last rewards.'}</p>
       ${gift ? `<p style="text-align:center"><b>🔥 ${S.streak} day streak bonus: +${gift} coins</b></p>` : ''}<button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button><button class="big-btn plain" id="real">Try a real exam paper (+${PAY})</button>`, R.sub);
-    $('#real').onclick = () => { playing = false; real(R.sub); }; $('#again').onclick = () => start(R.sub, R.paper, R.topic, R.boss); $('#shop').onclick = shop;
+    $('#real').onclick = () => { playing = false; real(R.sub); }; $('#again').onclick = () => start(R.sub, R.paper, R.topic); $('#shop').onclick = shop;
   }
 
   function shop(msg) {
