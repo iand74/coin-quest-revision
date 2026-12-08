@@ -1,8 +1,8 @@
 (function () {
-  const VERSION = '2026-12-08.1'; // must match version.json
+  const VERSION = '2026-12-08.2'; // must match version.json
   const $ = s => document.querySelector(s), app = $('#app'), KEY = 'coinquest1', ROUND = 8, HINT = 15, PAY = 25, PAYDAY = 3, KNOWN = 3, BOSS = 10, PRIZE = 100;
   const ICON = { sport: ['🏅', '#f0483e'], psychology: ['🧠', '#c2368f'], business: ['💼', '#2463d6'] };
-  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {} };
+  let S = { coins: 0, own: [], wear: {}, seen: {}, mute: false, day: '', streak: 0, read: { day: '', ids: [] }, boss: {}, daily: { day: '', n: {}, paid: [] } };
   try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -45,6 +45,40 @@
   };
   const show = (html, world, home = true) => { token++; document.body.dataset.world = world || ''; $('#home').hidden = !home; app.innerHTML = html; scrollTo(0, 0); };
 
+  /* daily challenges: three a day, picked by the date. CH coins each and CH more for all three. */
+  const CH = 30, dayStr = (back = 0) => { const x = new Date(); x.setDate(x.getDate() - back); return x.toDateString(); };
+  const toast = text => { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = text; document.body.append(t); setTimeout(() => t.remove(), 3500); };
+  const challenges = () => {
+    const x = new Date(), d = Math.round(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5), subs = Object.keys(BANK), a = subs[d % 3], b = subs[(d + 1) % 3], c = subs[(d + 2) % 3];
+    const topics = [...new Set(pool(b).map(q => q.topic))], topic = topics[Math.floor(d / 3) % topics.length];
+    return [
+      { key: 'right:' + a, goal: 10, text: `Get 10 right in ${BANK[a].name}` },
+      { key: 'topic:' + b + topic, goal: 1, text: `Finish a ${BANK[b].name} round on ${topic}`, go: () => start(b, '', topic) },
+      [{ key: 'run', goal: 6, text: 'Get 6 in a row' }, { key: 'boss:' + c, goal: 1, text: `Beat the ${BANK[c].name} boss` }, { key: 'paper', goal: 1, text: 'Open a real exam paper' }, { key: 'round', goal: 4, text: 'Finish 4 rounds' }][d % 4]
+    ];
+  };
+  const today = () => { if (S.daily.day !== dayStr()) S.daily = { day: dayStr(), n: {}, paid: [] }; return S.daily; };
+  const note = (key, n = 1, best) => { // best: keep the highest value instead of adding up
+    const D = today(), list = challenges(), c = list.find(x => x.key === key);
+    D.n[key] = best ? Math.max(D.n[key] || 0, n) : (D.n[key] || 0) + n;
+    if (c && D.n[key] >= c.goal && !D.paid.includes(key)) {
+      D.paid.push(key); const all = list.every(x => D.paid.includes(x.key)), pay = all ? CH * 2 : CH;
+      earn(pay); toast(`${all ? 'All 3 challenges done' : 'Challenge done'}! +${pay} coins`);
+    }
+    save();
+  };
+  /* streak: play a round every day. Day 3 pays 30, then every 7th day pays 10 coins for each day in the streak. */
+  const streak = () => S.day === dayStr() || S.day === dayStr(1) ? S.streak : 0;
+  const bonus = n => n === 3 ? 30 : n && n % 7 === 0 ? n * 10 : 0;
+  const todayCard = () => {
+    const D = today(), n = streak(), done = S.day === dayStr(); let next = n + 1; while (!bonus(next)) next++;
+    const from = n ? Math.floor((n - (done ? 1 : 0)) / 7) * 7 : 0;
+    return `<section class="why real"><h3>🔥 ${n ? `${n} day streak` : 'Start a streak'}</h3><div class="week" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 7].map(i => `<span class="${from + i <= n ? 'got' : ''}">${bonus(from + i) ? '🎁' : from + i}</span>`).join('')}</div>
+      <p>${done ? 'Done for today. ' : 'Play a round today. '}Reach day ${next} for ${bonus(next)} extra coins.</p>
+      <h3>Today’s challenges</h3>${challenges().map((c, i) => { const ok = D.paid.includes(c.key), h = Math.min(c.goal, D.n[c.key] || 0), t = `<span>${ok ? '✅' : '⬜'} ${esc(c.text)}${c.goal > 1 && !ok ? ` (${h}/${c.goal})` : ''}</span><span class="tag">${ok ? 'Done' : `<span class="coin"></span>+${CH}`}</span>`; return c.go && !ok ? `<button class="chal" data-go="${i}">${t}</button>` : `<div class="chal">${t}</div>`; }).join('')}
+      <p style="margin:10px 0 0">Do all three for ${CH} more. New ones tomorrow.</p></section>`;
+  };
+
   /* updates: check on every open and every return to the app. Never interrupts a round. */
   let playing = false, newer = '';
   const update = () => {
@@ -65,11 +99,13 @@
   /* screens */
   function home() {
     playing = false; update();
-    show(`<section class="hero"><div><h1>Coin Quest</h1><p>${S.streak > 1 ? `${S.streak} days in a row! ` : ''}Pick a subject. Right answers earn coins.</p></div><div class="hop">${buddy(S.wear)}</div></section>
+    show(`<section class="hero"><div><h1>Coin Quest</h1><p>${streak() > 1 ? `🔥 ${streak()} days in a row! ` : ''}Pick a subject. Right answers earn coins.</p></div><div class="hop">${buddy(S.wear)}</div></section>
       ${Object.entries(BANK).map(([k, s]) => `<button class="door" data-sub="${k}" style="--c:${ICON[k][1]}"><span class="ico">${ICON[k][0]}</span><span><b>${s.name}</b><small>${esc(s.board)} · ${mastery(pool(k))}% mastered</small><span class="meter"><i style="width:${mastery(pool(k))}%"></i></span></span></button>`).join('')}
+      ${todayCard()}
       <button class="door paper" id="real"><span class="ico">📝</span><span><b>Real exam papers</b><small>Earn ${PAY} coins for each one you open</small></span></button>
       <button class="big-btn" id="shop">Dress up your coin buddy</button>
       <p class="foot">${ALL.length} practice questions written from the exam specifications and past mark schemes. Not official AQA or OCR questions. Bonus photos load from Wikipedia when you are online. Your coins are saved on this phone only. Version ${VERSION}.</p>`, '', false);
+    app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => challenges()[b.dataset.go].go());
     app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => papers(b.dataset.sub));
     $('#shop').onclick = shop; $('#real').onclick = () => real();
   }
@@ -98,6 +134,7 @@
     const tags = () => app.querySelectorAll('[data-pay]').forEach(a => { const got = paid().includes(a.href); a.querySelector('.tag').innerHTML = got ? '✓ Today' : paid().length >= PAYDAY ? '' : `<span class="coin"></span>+${PAY}`; });
     tags();
     app.querySelectorAll('[data-pay]').forEach(a => a.addEventListener('click', () => {
+      note('paper');
       const ids = paid(); if (ids.includes(a.href) || ids.length >= PAYDAY) return;
       S.read = { day: today, ids: ids.concat(a.href) }; earn(PAY, a); beep([784, 1047]); tags();
     }));
@@ -134,7 +171,7 @@
       bs.forEach(x => { x.disabled = true; x.classList.add(opts[x.dataset.i] === q.right ? 'right' : x === b ? 'wrong' : 'dim'); });
       if (ok) {
         if (second) n = 5; else { R.combo++; R.right++; R.best = Math.max(R.best, R.combo); if (!known) R.fresh++; n = (known ? KNOWN : 10 + Math.min(10, (R.combo - 1) * 2)) * (R.boss ? 2 : 1); S.seen[q.id] = (S.seen[q.id] || 0) + 1; }
-        R.won += n; earn(n, b); beep([660, 880, 1175]);
+        R.won += n; earn(n, b); if (!second) { note('right:' + R.sub); note('run', R.combo, true); } beep([660, 880, 1175]);
       } else { if (R.boss) { R.lives--; R.combo = 0; R.missed = (R.missed || 0) + 1; } else if (!second) { R.combo = 0; R.retry.push(q); } S.seen[q.id] = 0; beep([260, 200], 'sine'); }
       if (!second) R.marks[R.i] = ok ? 'ok' : 'no';
       save();
@@ -200,13 +237,14 @@
   }
 
   function done(R, got) {
-    const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.toDateString(); };
-    if (S.day !== d(0)) { S.streak = S.day === d(1) ? S.streak + 1 : 1; S.day = d(0); save(); }
+    let gift = 0;
+    if (S.day !== dayStr()) { S.streak = streak() + 1; S.day = dayStr(); gift = bonus(S.streak); save(); if (gift) { earn(gift); toast(`${S.streak} day streak! +${gift} coins`); } }
+    if (!(R.boss && !R.lives)) { note('round'); if (R.boss) note('boss:' + R.sub); if (R.topic) note('topic:' + R.sub + R.topic); }
     const next = ITEMS.filter(i => !S.own.includes(i.id)).sort((a, b) => a.price - b.price).find(i => !locked(i)), lost = R.boss && !R.lives;
     show(`<div class="mid-buddy hop">${buddy(S.wear, lost ? 'oops' : R.right > 4 ? 'wow' : 'happy')}</div><h2 style="text-align:center">${lost ? 'The boss won this time!' : R.boss ? 'You beat the boss!' : R.right === R.list.length ? 'Perfect round!' : R.right > 4 ? 'Great round!' : 'Good practice!'}</h2>
       <div class="score"><div><b>${R.right}/${R.list.length}</b>right first time</div><div><b>${R.best}</b>best run</div><div><b>${R.won}</b>coins won</div></div>
       <p style="text-align:center">${R.retry.length ? `${R.retry.length === 1 ? 'The one you missed' : `The ${R.retry.length} you missed`} will come up again. ` : ''}${next ? (S.coins >= next.price ? `You can afford the ${esc(next.name.toLowerCase())}!` : `${num(next.price - S.coins)} more coins for the ${esc(next.name.toLowerCase())}.`) : ITEMS.every(i => S.own.includes(i.id)) ? 'You own every reward!' : 'Master more questions to unlock the last rewards.'}</p>
-      <button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button><button class="big-btn plain" id="real">Try a real exam paper (+${PAY})</button>`, R.sub);
+      ${gift ? `<p style="text-align:center"><b>🔥 ${S.streak} day streak bonus: +${gift} coins</b></p>` : ''}<button class="big-btn" id="again">Play again</button><button class="big-btn plain" id="shop">Spend coins</button><button class="big-btn plain" id="real">Try a real exam paper (+${PAY})</button>`, R.sub);
     $('#real').onclick = () => { playing = false; real(R.sub); }; $('#again').onclick = () => start(R.sub, R.paper, R.topic, R.boss); $('#shop').onclick = shop;
   }
 
